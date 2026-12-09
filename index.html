@@ -2,794 +2,407 @@
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta name="theme-color" content="#E1306C" />
-  <title>عائلتنا - دخول أفراد العائلة</title>
-  <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <meta name="theme-color" content="#d92662" />
+  <title>عائلتنا — فضاء العائلة</title>
   <style>
     :root {
-      --bg: #fafafa;
+      --bg-1: #fff6f9;
+      --bg-2: #fffaf2;
       --card: #ffffff;
-      --text: #121212;
-      --muted: #737373;
-      --border: #dbdbdb;
-      --primary: #e1306c;
-      --grad: linear-gradient(45deg, #f09433 0%, #e6683c 25%, #dc2743 50%, #cc2366 75%, #bc1888 100%);
-      --blue: #0095f6;
-      --green: #2ecc71;
-      --red: #e74c3c;
-      --gold: #f39c12;
-    }
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; -webkit-tap-highlight-color: transparent; }
-    body { background: var(--bg); color: var(--text); height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
-
-    /* Desktop vs Mobile shell */
-    .app-shell {
-      width: 100%; height: 100dvh; margin: 0 auto;
-      background: var(--bg); display: flex; flex-direction: column;
-      position: relative;
-    }
-    @media (min-width: 768px) {
-      body.desktop-mode { background: #eceff1; justify-content: center; }
-      body.desktop-mode .app-shell {
-        max-width: 560px; height: 94dvh; border-radius: 20px; overflow: hidden;
-        border: 1px solid var(--border); box-shadow: 0 12px 36px rgba(0,0,0,0.12);
-      }
+      --ink: #17171d;
+      --muted: #6b6b7b;
+      --line: rgba(23, 23, 29, 0.08);
+      --brand-1: #ff7a18;
+      --brand-2: #d92662;
+      --brand-3: #8b2fc9;
+      --ok: #12805c;
+      --ok-bg: #e8f7f1;
+      --shadow: 0 20px 50px rgba(217, 38, 98, 0.12);
     }
 
-    /* Install / App Banner */
-    .install-strip {
-      background: #fff8e1; border-bottom: 1px solid #ffe082; padding: 6px 12px;
-      font-size: 11.5px; color: #5d4037; display: flex; align-items: center; justify-content: space-between; gap: 8px;
-      flex-shrink: 0;
-    }
-    .install-strip button {
-      background: var(--primary); color: #fff; border: none; border-radius: 8px;
-      padding: 4px 9px; font-size: 11px; font-weight: 700; cursor: pointer; white-space: nowrap;
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
     }
 
-    /* Auth / Setup Screen */
-    .auth-screen {
-      position: fixed; inset: 0; background: #fff; z-index: 9999;
-      display: flex; flex-direction: column; align-items: center; justify-content: center;
-      padding: 24px; overflow-y: auto;
-    }
-    .logo-circle {
-      width: 82px; height: 82px; border-radius: 24px; background: var(--grad);
-      display: flex; align-items: center; justify-content: center; color: #fff;
-      font-size: 36px; font-weight: 800; margin-bottom: 14px;
-      box-shadow: 0 10px 24px rgba(225,48,108,0.28);
-    }
-    .auth-title { font-size: 25px; font-weight: 800; margin-bottom: 6px; text-align: center; }
-    .auth-sub { font-size: 13.5px; color: var(--muted); text-align: center; margin-bottom: 20px; max-width: 340px; line-height: 1.5; }
-    .input-box {
-      width: 100%; max-width: 350px; padding: 13px 15px; border: 1px solid var(--border);
-      border-radius: 12px; font-size: 14.5px; margin-bottom: 11px; background: #fafafa; outline: none;
-    }
-    .input-box:focus { border-color: var(--primary); background: #fff; }
-    .btn-grad {
-      width: 100%; max-width: 350px; padding: 14px; border: none; border-radius: 12px;
-      background: var(--grad); color: #fff; font-size: 15.5px; font-weight: 800; cursor: pointer;
-      box-shadow: 0 6px 18px rgba(225,48,108,0.25);
-    }
-    .error-msg { color: var(--red); font-size: 13px; margin-top: 8px; display: none; text-align: center; max-width: 350px; }
-
-    /* Header */
-    header {
-      height: 56px; background: var(--card); border-bottom: 1px solid var(--border);
-      display: flex; align-items: center; justify-content: space-between; padding: 0 14px; flex-shrink: 0;
-    }
-    .brand-wrap { display: flex; align-items: center; gap: 8px; }
-    .brand { font-size: 20px; font-weight: 800; background: var(--grad); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
-    .role-badge { font-size: 11px; padding: 4px 10px; border-radius: 20px; font-weight: 700; }
-    .role-leader { background: #fff3cd; color: #856404; border: 1px solid #ffeeba; }
-    .role-member { background: #fce4ec; color: var(--primary); }
-    .header-btns { display: flex; gap: 6px; }
-    .small-btn {
-      font-size: 11px; padding: 5px 9px; border-radius: 16px; border: 1px solid var(--border);
-      background: #fafafa; color: var(--text); font-weight: 700; cursor: pointer;
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: "Segoe UI", Tahoma, Arial, sans-serif;
+      color: var(--ink);
+      background:
+        radial-gradient(circle at 12% 10%, rgba(255, 122, 24, 0.16), transparent 42%),
+        radial-gradient(circle at 88% 18%, rgba(217, 38, 98, 0.16), transparent 45%),
+        radial-gradient(circle at 50% 95%, rgba(139, 47, 201, 0.12), transparent 50%),
+        linear-gradient(160deg, var(--bg-1), var(--bg-2));
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
     }
 
-    /* Main Content */
-    main { flex: 1; overflow-y: auto; position: relative; }
-    .tab-view { display: none; min-height: 100%; }
-    .tab-view.active { display: block; }
-    #chat-view.active { display: flex; flex-direction: column; height: 100%; }
-    #map-view.active { display: block; height: 100%; position: relative; }
-
-    /* Stories Bar */
-    .stories-bar {
-      display: flex; gap: 14px; padding: 12px 14px; background: var(--card);
-      border-bottom: 1px solid var(--border); overflow-x: auto;
-    }
-    .story-item { display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 64px; }
-    .story-ring {
-      width: 58px; height: 58px; border-radius: 50%; padding: 3px; background: var(--grad);
-      display: flex; align-items: center; justify-content: center; position: relative;
-    }
-    .story-ring.loc-on { background: linear-gradient(45deg, #2ecc71, #27ae60); }
-    .story-avatar {
-      width: 100%; height: 100%; border-radius: 50%; background: #fff;
-      display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 19px; color: var(--text);
-      border: 2px solid #fff;
-    }
-    .status-dot {
-      width: 13px; height: 13px; border-radius: 50%; background: var(--green);
-      border: 2px solid #fff; position: absolute; bottom: 0; right: 0;
-    }
-    .status-dot.off { background: #bdc3c7; }
-    .story-name { font-size: 11.5px; font-weight: 600; color: var(--text); max-width: 66px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-
-    /* Feed */
-    .new-post-box {
-      background: var(--card); padding: 12px 14px; border-bottom: 1px solid var(--border);
-      display: flex; gap: 8px; align-items: center;
-    }
-    .new-post-box input {
-      flex: 1; border: 1px solid var(--border); border-radius: 20px; padding: 10px 14px; font-size: 14px; outline: none;
-    }
-    .new-post-box button {
-      background: var(--blue); color: #fff; border: none; border-radius: 20px; padding: 9px 15px; font-weight: 700; font-size: 13px; cursor: pointer;
-    }
-    .post-card { background: var(--card); border-bottom: 1px solid var(--border); margin-bottom: 8px; }
-    .post-header { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; }
-    .post-user { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 14px; }
-    .mini-avatar {
-      width: 34px; height: 34px; border-radius: 50%; background: var(--grad); color: #fff;
-      display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 14px;
-    }
-    .post-body { padding: 4px 14px 12px; font-size: 15px; line-height: 1.5; }
-    .post-actions { display: flex; gap: 14px; padding: 8px 14px 12px; border-top: 1px solid #f4f4f4; }
-    .action-btn { background: none; border: none; font-size: 13.5px; color: var(--text); cursor: pointer; display: flex; align-items: center; gap: 5px; font-weight: 600; }
-
-    /* Chat & Camera Photo */
-    .messages-area { flex: 1; padding: 14px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
-    .msg-bubble {
-      max-width: 80%; padding: 10px 13px; border-radius: 18px; font-size: 14px; line-height: 1.45;
-      background: #efefef; align-self: flex-start; word-break: break-word;
-    }
-    .msg-bubble.mine { background: var(--blue); color: #fff; align-self: flex-end; }
-    .msg-sender { font-size: 11px; font-weight: 700; margin-bottom: 3px; opacity: 0.85; }
-    .msg-photo {
-      max-width: 100%; max-height: 240px; border-radius: 12px; margin-top: 6px; display: block; object-fit: cover;
-    }
-    .photo-preview-bar {
-      display: none; align-items: center; justify-content: space-between; gap: 8px;
-      padding: 8px 12px; background: #fff8e1; border-top: 1px solid #ffe082; font-size: 12px;
-    }
-    .photo-preview-bar img { width: 44px; height: 44px; border-radius: 8px; object-fit: cover; }
-    .chat-input-bar {
-      padding: 10px 12px; background: var(--card); border-top: 1px solid var(--border);
-      display: flex; gap: 6px; align-items: center;
-    }
-    .chat-input-bar input { flex: 1; border: 1px solid var(--border); border-radius: 22px; padding: 10px 14px; outline: none; font-size: 14px; min-width: 0; }
-    .icon-btn {
-      width: 38px; height: 38px; border-radius: 50%; border: none; background: #f0f2f5;
-      font-size: 17px; display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0;
-    }
-    .send-btn { background: var(--primary); color: #fff; font-weight: bold; }
-
-    /* Map */
-    #family-map { width: 100%; height: 100%; z-index: 1; }
-    .map-overlay-card {
-      position: absolute; bottom: 12px; left: 12px; right: 12px; z-index: 1000;
-      background: rgba(255,255,255,0.97); border-radius: 16px; padding: 12px 14px;
-      box-shadow: 0 4px 20px rgba(0,0,0,0.15); border: 1px solid var(--border);
-    }
-    .loc-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
-    .btn-loc {
-      background: var(--green); color: #fff; border: none; padding: 8px 13px;
-      border-radius: 10px; font-weight: 700; font-size: 12.5px; cursor: pointer; white-space: nowrap;
-    }
-    .btn-loc.stop { background: var(--red); }
-    .map-actions-row { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; }
-    .btn-pin {
-      background: var(--blue); color: #fff; border: none; padding: 7px 11px;
-      border-radius: 10px; font-weight: 700; font-size: 12px; cursor: pointer;
-    }
-    .pin-banner {
-      font-size: 11.5px; color: #856404; background: #fff3cd; padding: 6px 10px;
-      border-radius: 8px; margin-bottom: 6px; display: none;
-    }
-    .members-loc-list { display: flex; gap: 8px; overflow-x: auto; padding-top: 4px; }
-    .member-chip {
-      background: #f5f5f5; padding: 6px 10px; border-radius: 10px; font-size: 12px;
-      white-space: nowrap; border: 1px solid #e0e0e0; cursor: pointer;
+    .shell {
+      width: 100%;
+      max-width: 440px;
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 26px;
+      box-shadow: var(--shadow);
+      overflow: hidden;
+      animation: fadeUp 0.35s ease;
     }
 
-    .btn-danger {
-      background: #fff5f5; color: var(--red); border: 1px solid #feb2b2; padding: 6px 10px;
-      border-radius: 8px; font-weight: 700; font-size: 11.5px; cursor: pointer;
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
     }
 
-    /* Bottom Nav */
-    nav {
-      height: 58px; background: var(--card); border-top: 1px solid var(--border);
-      display: flex; justify-content: space-around; align-items: center; flex-shrink: 0;
+    .hero {
+      padding: 26px 22px 22px;
+      text-align: center;
+      background: linear-gradient(135deg, var(--brand-1), var(--brand-2) 58%, var(--brand-3));
+      color: #fff;
     }
-    .nav-btn {
-      background: none; border: none; display: flex; flex-direction: column; align-items: center;
-      gap: 3px; color: var(--muted); font-size: 11px; font-weight: 700; cursor: pointer;
+
+    .emblem {
+      width: 68px;
+      height: 68px;
+      margin: 0 auto 12px;
+      border-radius: 22px;
+      background: rgba(255, 255, 255, 0.2);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      display: grid;
+      place-items: center;
+      font-size: 32px;
+      font-weight: 800;
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.14);
     }
-    .nav-btn.active { color: var(--primary); }
-    .nav-icon { font-size: 20px; }
+
+    .hero h1 {
+      margin: 0 0 6px;
+      font-size: 23px;
+      font-weight: 800;
+      letter-spacing: -0.2px;
+    }
+
+    .hero p {
+      margin: 0;
+      font-size: 13.5px;
+      opacity: 0.94;
+      line-height: 1.55;
+    }
+
+    .pill-ready {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 12px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.18);
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .body {
+      padding: 22px;
+    }
+
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+
+    .chip {
+      border: 1px solid var(--line);
+      background: #faf9fc;
+      color: var(--ink);
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+
+    .chip:hover, .chip.active {
+      background: #ffe8f0;
+      border-color: rgba(217, 38, 98, 0.35);
+      color: var(--brand-2);
+    }
+
+    label {
+      display: block;
+      font-size: 13px;
+      font-weight: 700;
+      margin-bottom: 6px;
+      color: #2b2b36;
+    }
+
+    .field {
+      width: 100%;
+      padding: 13px 14px;
+      margin-bottom: 14px;
+      border-radius: 14px;
+      border: 1.5px solid #e3e2ea;
+      font-size: 15px;
+      font-family: inherit;
+      color: var(--ink);
+      background: #fcfbfd;
+      transition: border-color 0.2s, box-shadow 0.2s, background 0.2s;
+    }
+
+    .field:focus {
+      outline: none;
+      background: #fff;
+      border-color: var(--brand-2);
+      box-shadow: 0 0 0 4px rgba(217, 38, 98, 0.1);
+    }
+
+    .btn-main {
+      width: 100%;
+      padding: 14px 16px;
+      border: 0;
+      border-radius: 15px;
+      background: linear-gradient(135deg, var(--brand-1), var(--brand-2));
+      color: #fff;
+      font-size: 16px;
+      font-weight: 800;
+      font-family: inherit;
+      cursor: pointer;
+      box-shadow: 0 12px 24px rgba(217, 38, 98, 0.25);
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .btn-main:active {
+      transform: scale(0.985);
+    }
+
+    .status-note {
+      margin-top: 12px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: var(--ok-bg);
+      color: var(--ok);
+      font-size: 12.5px;
+      font-weight: 700;
+      text-align: center;
+    }
+
+    .space {
+      display: none;
+    }
+
+    .space.active {
+      display: block;
+      animation: fadeUp 0.25s ease;
+    }
+
+    .welcome-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 14px;
+      border-radius: 16px;
+      background: #fff6f9;
+      border: 1px solid rgba(217, 38, 98, 0.14);
+      margin-bottom: 16px;
+    }
+
+    .welcome-title {
+      font-size: 15px;
+      font-weight: 800;
+      margin: 0 0 2px;
+    }
+
+    .welcome-sub {
+      font-size: 12.5px;
+      color: var(--muted);
+      margin: 0;
+    }
+
+    .btn-ghost {
+      border: 1px solid var(--line);
+      background: #fff;
+      color: var(--ink);
+      padding: 8px 12px;
+      border-radius: 11px;
+      font-size: 12.5px;
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+    }
+
+    .grid-cards {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .mini-card {
+      padding: 14px;
+      border-radius: 16px;
+      border: 1px solid var(--line);
+      background: #faf9fc;
+      text-align: right;
+    }
+
+    .mini-card strong {
+      display: block;
+      font-size: 14px;
+      margin-bottom: 4px;
+    }
+
+    .mini-card span {
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.45;
+      display: block;
+    }
+
+    .note-box {
+      padding: 14px;
+      border-radius: 16px;
+      border: 1px dashed rgba(217, 38, 98, 0.35);
+      background: #fffdfd;
+      font-size: 13px;
+      color: #3a3a48;
+      line-height: 1.6;
+    }
   </style>
 </head>
 <body>
-
-  <div id="member-login" class="auth-screen">
-    <div class="logo-circle">ع</div>
-    <div class="auth-title">دخول أفراد العائلة</div>
-    <div class="auth-sub">أدخل اسمك والرمز السري الذي حدده رئيس العائلة للدخول إلى مساحة العائلة الخاصة.</div>
-    <input id="member-name-input" class="input-box" type="text" placeholder="اسمك (مثال: سارة، أخي، أمي)" />
-    <input id="member-code-input" class="input-box" type="password" placeholder="الرمز السري للعائلة" />
-    <button class="btn-grad" onclick="loginMember()">دخول إلى العائلة</button>
-    <div id="member-error" class="error-msg"></div>
-  </div>
-
-  <div class="app-shell">
-    <div class="install-strip">
-      <span>📱 وضع الهاتف كأيقونة تطبيق • 💻 الحاسوب عبر المتصفح</span>
-      <button type="button" onclick="showPhoneInstallTip()">تثبيت على الهاتف</button>
+  <div class="shell">
+    <div class="hero">
+      <div class="emblem">ع</div>
+      <h1 id="familyHeading">عائلتنا</h1>
+      <p id="familyDesc">مساحة عائلية خاصة تجمع أفراد الأسرة بلمسة بسيطة وسريعة</p>
+      <div class="pill-ready">● العائلة جاهزة — الرمز الموحّد مفعل</div>
     </div>
 
-    <header>
-      <div class="brand-wrap">
-        <div class="brand" id="header-family-title">عائلتنا</div>
-        <span class="role-badge role-member" id="member-badge">👤 عضو</span>
-      </div>
-      <div class="header-btns">
-        <button class="small-btn" onclick="logoutMember()">تبديل الحساب</button>
-      </div>
-    </header>
-
-    <main>
-      <div id="feed-view" class="tab-view active">
-        <div class="stories-bar" id="stories-bar"></div>
-        <div class="new-post-box">
-          <input id="post-input" type="text" placeholder="شارك لحظة أو رسالة مع العائلة..." onkeypress="if(event.key==='Enter') addPost()" />
-          <button onclick="addPost()">نشر</button>
+    <div class="body">
+      <section id="loginView">
+        <label>اختيار سريع للاسم (اختياري)</label>
+        <div class="chips" id="quickNames">
+          <button type="button" class="chip" data-name="نجاة">نجاة</button>
+          <button type="button" class="chip" data-name="الأم">الأم</button>
+          <button type="button" class="chip" data-name="الأب">الأب</button>
+          <button type="button" class="chip" data-name="أخي">أخي</button>
         </div>
-        <div id="posts-container"></div>
-      </div>
 
-      <div id="chat-view" class="tab-view">
-        <div class="messages-area" id="messages-area"></div>
-        <div id="photo-preview-bar" class="photo-preview-bar">
-          <div style="display:flex;align-items:center;gap:8px;">
-            <img id="photo-preview-thumb" src="" alt="معاينة الصورة" />
-            <span>صورة جاهزة للإرسال مع رسالتك</span>
+        <label for="memberName">اسمك في العائلة</label>
+        <input id="memberName" class="field" type="text" placeholder="مثال: نجاة" autocomplete="name" />
+
+        <label for="familyCode">الرمز السري للعائلة</label>
+        <input id="familyCode" class="field" type="text" value="0670065406" readonly />
+
+        <button id="enterBtn" class="btn-main" type="button">دخول إلى العائلة</button>
+
+        <div class="status-note">
+          الرمز الموحّد <strong>0670065406</strong> مهيأ تلقائياً؛ يكفي كتابة اسمك والضغط على دخول.
+        </div>
+      </section>
+
+      <section id="spaceView" class="space">
+        <div class="welcome-bar">
+          <div>
+            <p class="welcome-title" id="greetingText">أهلاً بك</p>
+            <p class="welcome-sub">تم الدخول إلى عائلتنا بنجاح</p>
           </div>
-          <button type="button" class="btn-danger" onclick="clearPendingPhoto()">إلغاء</button>
+          <button id="switchBtn" class="btn-ghost" type="button">تبديل الحساب</button>
         </div>
-        <div class="chat-input-bar">
-          <button type="button" class="icon-btn" title="التقاط صورة بالكاميرا" onclick="triggerCameraCapture()">📷</button>
-          <input id="camera-photo-input" type="file" accept="image/*" capture="environment" style="display:none" onchange="handleCapturedPhoto(event)" />
-          <button type="button" class="icon-btn" title="إرسال موقعي الحالي" onclick="sendMyLocationInChat()">📍</button>
-          <input id="chat-input" type="text" placeholder="اكتب رسالة للعائلة..." onkeypress="if(event.key==='Enter') sendMessage()" />
-          <button type="button" class="icon-btn send-btn" onclick="sendMessage()">➤</button>
-        </div>
-      </div>
 
-      <div id="map-view" class="tab-view">
-        <div id="family-map"></div>
-        <div class="map-overlay-card">
-          <div class="loc-row">
-            <div>
-              <strong style="font-size:14px;">مشاركة موقعي على خريطة العائلة</strong>
-              <div id="loc-status" style="font-size:12px;color:#737373;">يتم التفعيل بموافقتك فقط • متوقف حالياً</div>
-            </div>
-            <button class="btn-loc" id="share-loc-btn" onclick="toggleMyLocation()">موافقة ومشاركة 📍</button>
+        <div class="grid-cards">
+          <div class="mini-card">
+            <strong>أفراد العائلة</strong>
+            <span>جميع أفراد الأسرة متصلون بنفس العائلة والرمز.</span>
           </div>
-          <div id="pin-mode-banner" class="pin-banner">اضغط على أي مكان في الخريطة لتثبيت موقعك الآن.</div>
-          <div class="map-actions-row">
-            <button class="btn-pin" type="button" onclick="enableMapPinMode()">📌 تحديد موقعي يدوياً على الخريطة</button>
+          <div class="mini-card">
+            <strong>الرمز المعتمد</strong>
+            <span>0670065406</span>
           </div>
-          <div class="members-loc-list" id="members-loc-list"></div>
         </div>
-      </div>
-    </main>
 
-    <nav>
-      <button class="nav-btn active" onclick="switchTab('feed-view', this)">
-        <span class="nav-icon">🏠</span>
-        <span>العائلة</span>
-      </button>
-      <button class="nav-btn" onclick="switchTab('chat-view', this)">
-        <span class="nav-icon">💬</span>
-        <span>المحادثة</span>
-      </button>
-      <button class="nav-btn" onclick="switchTab('map-view', this)">
-        <span class="nav-icon">🗺️</span>
-        <span>المواقع</span>
-      </button>
-    </nav>
+        <div class="note-box">
+          مرحباً بك في فضاء <strong>عائلتنا</strong>. يمكنك تثبيت هذه الصفحة كتطبيق على هاتفك من قائمة المتصفح أو عبر حزمة APK للاستخدام المباشر.
+        </div>
+      </section>
+    </div>
   </div>
 
   <script>
-    const STORAGE_KEY = "ailatuna_family_db_v6";
-    const MEMBER_SESSION_KEY = "ailatuna_current_member_v6";
-    const channel = ("BroadcastChannel" in window) ? new BroadcastChannel("ailatuna_channel_v6") : null;
-    const DEFAULT_LAT = 36.1911;
-    const DEFAULT_LNG = 5.4137;
+    (function () {
+      const FAMILY_NAME = "عائلتنا";
+      const FAMILY_CODE = "0670065406";
+      const STORAGE_MEMBER_KEY = "ailatuna_v2_member";
 
-    let db = loadDB();
-    let currentMember = localStorage.getItem(MEMBER_SESSION_KEY) || "";
-    let sharingEnabled = false;
-    let watchId = null;
-    let map = null;
-    let markers = {};
-    let pinModeActive = false;
-
-    let pendingPhotoDataUrl = "";
-
-    (function detectDeviceMode() {
-      const isMobileOrTablet = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || window.innerWidth < 768;
-      if (!isMobileOrTablet) {
-        document.body.classList.add("desktop-mode");
-      }
-      const manifestBlob = new Blob([JSON.stringify({
-        name: "عائلتنا",
-        short_name: "عائلتنا",
-        start_url: ".",
-        display: "standalone",
-        background_color: "#fafafa",
-        theme_color: "#e1306c"
-      })], { type: "application/manifest+json" });
-      const link = document.createElement("link");
-      link.rel = "manifest";
-      link.href = URL.createObjectURL(manifestBlob);
-      document.head.appendChild(link);
-    })();
-
-    function showPhoneInstallTip() {
-      alert("لاستخدامه كأيقونة تطبيق على الهاتف أو التابلت: افتح الملف في Chrome ثم اضغط القائمة (⋮) واختر «إضافة إلى الشاشة الرئيسية». أما على الحاسوب فيعمل مباشرة في المتصفح.");
-    }
-
-    function triggerCameraCapture() {
-      const camInput = document.getElementById("camera-photo-input");
-      if (camInput) camInput.click();
-    }
-
-    function handleCapturedPhoto(ev) {
-      const file = ev.target.files && ev.target.files[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = function(e) {
-        const img = new Image();
-        img.onload = function() {
-          const maxW = 900;
-          const scale = img.width > maxW ? (maxW / img.width) : 1;
-          const canvas = document.createElement("canvas");
-          canvas.width = Math.round(img.width * scale);
-          canvas.height = Math.round(img.height * scale);
-          const ctx = canvas.getContext("2d");
-          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-          pendingPhotoDataUrl = canvas.toDataURL("image/jpeg", 0.78);
-          const bar = document.getElementById("photo-preview-bar");
-          const thumb = document.getElementById("photo-preview-thumb");
-          if (bar && thumb) {
-            thumb.src = pendingPhotoDataUrl;
-            bar.style.display = "flex";
-          }
-        };
-        img.src = e.target.result;
-      };
-      reader.readAsDataURL(file);
-      ev.target.value = "";
-    }
-
-    function clearPendingPhoto() {
-      pendingPhotoDataUrl = "";
-      const bar = document.getElementById("photo-preview-bar");
-      const thumb = document.getElementById("photo-preview-thumb");
-      if (thumb) thumb.src = "";
-      if (bar) bar.style.display = "none";
-    }
-
-    function loadDB() {
       try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (raw) return JSON.parse(raw);
+        localStorage.setItem("ailatuna_family_name", FAMILY_NAME);
+        localStorage.setItem("ailatuna_family_code", FAMILY_CODE);
       } catch (e) {}
-      return {
-        configured: false,
-        leaderName: "الرئيس",
-        familyName: "عائلتنا",
-        secretCode: "",
-        members: [],
-        posts: [],
-        messages: []
-      };
-    }
 
-    function saveDB(broadcast = true) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
-      if (broadcast && channel) {
-        channel.postMessage({ type: "SYNC_DB", payload: db });
-      }
-    }
+      const loginView = document.getElementById("loginView");
+      const spaceView = document.getElementById("spaceView");
+      const memberNameInput = document.getElementById("memberName");
+      const familyCodeInput = document.getElementById("familyCode");
+      const enterBtn = document.getElementById("enterBtn");
+      const switchBtn = document.getElementById("switchBtn");
+      const greetingText = document.getElementById("greetingText");
+      const chips = Array.from(document.querySelectorAll(".chip"));
 
-    if (channel) {
-      channel.onmessage = (ev) => {
-        if (ev.data && ev.data.type === "SYNC_DB") {
-          db = ev.data.payload;
-          if (currentMember) renderAll();
-        }
-      };
-    }
+      familyCodeInput.value = FAMILY_CODE;
 
-    window.addEventListener("storage", (ev) => {
-      if (ev.key === STORAGE_KEY && ev.newValue) {
-        db = JSON.parse(ev.newValue);
-        if (currentMember) renderAll();
-      }
-    });
-
-    if (currentMember) {
-      document.getElementById("member-login").style.display = "none";
-      renderAll();
-    }
-
-    function loginMember() {
-      db = loadDB();
-      const name = document.getElementById("member-name-input").value.trim();
-      const code = document.getElementById("member-code-input").value.trim();
-      const err = document.getElementById("member-error");
-
-      if (!name) {
-        err.style.display = "block";
-        err.textContent = "يرجى إدخال اسمك أولاً.";
-        return;
-      }
-      if (!db.configured || !db.secretCode) {
-        err.style.display = "block";
-        err.textContent = "لم يقم الرئيس بإعداد الرمز السري للعائلة بعد على هذا الجهاز.";
-        return;
-      }
-      if (code !== db.secretCode) {
-        err.style.display = "block";
-        err.textContent = "الرمز السري غير صحيح. اطلب الرمز الصحيح من رئيس العائلة.";
-        return;
+      function openSpace(name) {
+        const cleanName = (name || "فرد من العائلة").trim();
+        try {
+          localStorage.setItem(STORAGE_MEMBER_KEY, cleanName);
+        } catch (e) {}
+        greetingText.textContent = "أهلاً بك، " + cleanName;
+        loginView.style.display = "none";
+        spaceView.classList.add("active");
       }
 
-      err.style.display = "none";
-      currentMember = name;
-      localStorage.setItem(MEMBER_SESSION_KEY, currentMember);
+      function showLogin() {
+        spaceView.classList.remove("active");
+        loginView.style.display = "block";
+      }
 
-      if (!db.members.some(m => m.name === currentMember)) {
-        db.members.push({
-          name: currentMember,
-          role: "member",
-          sharing: false,
-          lat: null,
-          lng: null,
-          status: "متصل",
-          updated: nowTime()
+      chips.forEach((chip) => {
+        chip.addEventListener("click", () => {
+          chips.forEach((c) => c.classList.remove("active"));
+          chip.classList.add("active");
+          memberNameInput.value = chip.dataset.name || "";
+          memberNameInput.focus();
         });
-        saveDB(true);
-      }
-
-      document.getElementById("member-login").style.display = "none";
-      renderAll();
-    }
-
-    function logoutMember() {
-      sharingEnabled = false;
-      if (watchId !== null) navigator.geolocation.clearWatch(watchId);
-      localStorage.removeItem(MEMBER_SESSION_KEY);
-      currentMember = "";
-      document.getElementById("member-login").style.display = "flex";
-    }
-
-    function nowTime() {
-      return new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-    }
-
-    function renderAll() {
-      document.getElementById("header-family-title").textContent = db.familyName || "عائلتنا";
-      document.getElementById("member-badge").textContent = "👤 " + (currentMember || "عضو");
-      renderStories();
-      renderPosts();
-      renderMessages();
-      if (document.getElementById("map-view").classList.contains("active")) {
-        initMap();
-      }
-    }
-
-    function switchTab(tabId, btn) {
-      document.querySelectorAll(".tab-view").forEach(v => v.classList.remove("active"));
-      document.querySelectorAll(".nav-btn").forEach(b => b.classList.remove("active"));
-      document.getElementById(tabId).classList.add("active");
-      btn.classList.add("active");
-      if (tabId === "map-view") {
-        setTimeout(initMap, 120);
-      }
-    }
-
-    function renderStories() {
-      const bar = document.getElementById("stories-bar");
-      bar.innerHTML = db.members.map(m => `
-        <div class="story-item">
-          <div class="story-ring ${m.sharing ? 'loc-on' : ''}">
-            <div class="story-avatar">${m.name[0]}</div>
-            <div class="status-dot ${m.sharing ? '' : 'off'}"></div>
-          </div>
-          <div class="story-name">${m.name}</div>
-        </div>
-      `).join("");
-    }
-
-    function renderPosts() {
-      const container = document.getElementById("posts-container");
-      container.innerHTML = db.posts.map((p, idx) => `
-        <div class="post-card">
-          <div class="post-header">
-            <div class="post-user">
-              <div class="mini-avatar">${p.author[0]}</div>
-              <div>
-                <div>${p.author}</div>
-                <div style="font-size:11px;color:#737373;font-weight:400;">${p.time}</div>
-              </div>
-            </div>
-          </div>
-          <div class="post-body">${escapeHTML(p.text)}</div>
-          <div class="post-actions">
-            <button class="action-btn" onclick="likePost(${idx})">❤️ إعجاب (${p.likes})</button>
-          </div>
-        </div>
-      `).join("");
-    }
-
-    function addPost() {
-      const input = document.getElementById("post-input");
-      const text = input.value.trim();
-      if (!text) return;
-      db.posts.unshift({ author: currentMember, text, time: nowTime(), likes: 0 });
-      input.value = "";
-      saveDB(true);
-      renderPosts();
-    }
-
-    function likePost(idx) {
-      if (!db.posts[idx]) return;
-      db.posts[idx].likes += 1;
-      saveDB(true);
-      renderPosts();
-    }
-
-    function renderMessages() {
-      const area = document.getElementById("messages-area");
-      area.innerHTML = db.messages.map(m => `
-        <div class="msg-bubble ${m.sender === currentMember ? 'mine' : ''}">
-          ${m.sender !== currentMember ? `<div class="msg-sender">${escapeHTML(m.sender)}</div>` : ""}
-          ${m.text ? `<div>${formatMessageText(m.text)}</div>` : ""}
-          ${m.photo ? `<img class="msg-photo" src="${m.photo}" alt="صورة مرسلة" onclick="window.open(this.src,'_blank')" />` : ""}
-        </div>
-      `).join("");
-      area.scrollTop = area.scrollHeight;
-    }
-
-    function sendMessage(customText) {
-      const input = document.getElementById("chat-input");
-      const text = (typeof customText === "string" ? customText : input.value).trim();
-      if (!text && !pendingPhotoDataUrl) return;
-      db.messages.push({
-        sender: currentMember,
-        text: text || (pendingPhotoDataUrl ? "📷 صورة ملتقطة" : ""),
-        photo: pendingPhotoDataUrl || "",
-        time: nowTime()
       });
-      if (typeof customText !== "string") input.value = "";
-      clearPendingPhoto();
-      saveDB(true);
-      renderMessages();
-    }
 
-    function sendMyLocationInChat() {
-      if (!navigator.geolocation) return alert("الموقع غير مدعوم على هذا الجهاز.");
-      navigator.geolocation.getCurrentPosition(
-        pos => {
-          const lat = pos.coords.latitude.toFixed(5);
-          const lng = pos.coords.longitude.toFixed(5);
-          sendMessage(`📍 موقعي الحالي: https://maps.google.com/?q=${lat},${lng}`);
-        },
-        () => alert("يرجى السماح بصلاحية الموقع GPS من إعدادات المتصفح أو الهاتف."),
-        { enableHighAccuracy: true }
-      );
-    }
-
-    function initMap() {
-      if (!map) {
-        map = L.map("family-map").setView([DEFAULT_LAT, DEFAULT_LNG], 13);
-        const primaryLayer = L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", {
-          subdomains: "abcd",
-          maxZoom: 19,
-          attribution: "© OpenStreetMap © CARTO"
-        });
-        const fallbackLayer = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}", {
-          maxZoom: 19,
-          attribution: "© Esri"
-        });
-        primaryLayer.on("tileerror", () => {
-          if (!map.hasLayer(fallbackLayer)) fallbackLayer.addTo(map);
-        });
-        primaryLayer.addTo(map);
-      }
-      map.invalidateSize();
-      updateMapMarkers();
-    }
-
-    function updateMapMarkers() {
-      if (!map) return;
-      Object.values(markers).forEach(mk => map.removeLayer(mk));
-      markers = {};
-
-      const list = document.getElementById("members-loc-list");
-      list.innerHTML = "";
-
-      const activeSharers = db.members.filter(m => m.sharing && typeof m.lat === "number" && typeof m.lng === "number");
-      if (!activeSharers.length) {
-        list.innerHTML = `<div style="font-size:12px;color:#737373;">لا أحد يشارك موقعه حالياً. اضغط «موافقة ومشاركة» أو «تحديد موقعي يدوياً».</div>`;
-        return;
-      }
-
-      activeSharers.forEach(m => {
-        markers[m.name] = L.marker([m.lat, m.lng])
-          .addTo(map)
-          .bindPopup(`<b>${escapeHTML(m.name)}</b><br>${escapeHTML(m.status || "موقعه النشط")}<br><small>${m.updated || "الآن"}</small>`);
-
-        const chip = document.createElement("div");
-        chip.className = "member-chip";
-        chip.textContent = `📍 ${m.name} (${m.updated || "الآن"})`;
-        chip.onclick = () => map.setView([m.lat, m.lng], 15);
-        list.appendChild(chip);
+      enterBtn.addEventListener("click", () => {
+        openSpace(memberNameInput.value);
       });
-    }
 
-    function applyPositionToMe(lat, lng, labelText) {
-      const me = db.members.find(m => m.name === currentMember);
-      if (me) {
-        me.sharing = true;
-        me.lat = Number(lat);
-        me.lng = Number(lng);
-        me.status = labelText || "مشاركة موقع نشطة";
-        me.updated = nowTime();
-      }
-      saveDB(true);
-      const btn = document.getElementById("share-loc-btn");
-      const status = document.getElementById("loc-status");
-      if (btn) {
-        btn.textContent = "إيقاف المشاركة ⏹️";
-        btn.classList.add("stop");
-      }
-      if (status) status.textContent = "مفعل بموافقتك • ظاهر على الخريطة";
-      initMap();
-      map.setView([Number(lat), Number(lng)], 15);
-      renderStories();
-    }
-
-    function enableMapPinMode() {
-      initMap();
-      pinModeActive = true;
-      const banner = document.getElementById("pin-mode-banner");
-      if (banner) banner.style.display = "block";
-      map.once("click", function(e) {
-        pinModeActive = false;
-        if (banner) banner.style.display = "none";
-        sharingEnabled = true;
-        applyPositionToMe(e.latlng.lat, e.latlng.lng, "موقع محدد على الخريطة");
+      memberNameInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          openSpace(memberNameInput.value);
+        }
       });
-    }
 
-    function toggleMyLocation() {
-      const btn = document.getElementById("share-loc-btn");
-      const status = document.getElementById("loc-status");
-      const me = db.members.find(m => m.name === currentMember);
+      switchBtn.addEventListener("click", () => {
+        showLogin();
+      });
 
-      if (!sharingEnabled) {
-        if (!navigator.geolocation) {
-          status.textContent = "المتصفح لا يدعم GPS — استخدم «تحديد موقعي يدوياً على الخريطة».";
-          return;
+      try {
+        const savedMember = localStorage.getItem(STORAGE_MEMBER_KEY);
+        if (savedMember) {
+          memberNameInput.value = savedMember;
         }
-        status.textContent = "جاري طلب إذن الموقع وتحديده...";
-        const onSuccess = (pos) => {
-          sharingEnabled = true;
-          applyPositionToMe(pos.coords.latitude, pos.coords.longitude, "مشاركة موقع نشطة");
-        };
-        const onErrorLowAcc = (err) => {
-          let reason = "تعذر تحديد الموقع.";
-          if (err && err.code === 1) reason = "تم رفض إذن الموقع من المتصفح أو الهاتف.";
-          else if (err && err.code === 2) reason = "إشارة الموقع غير متاحة حالياً.";
-          else if (err && err.code === 3) reason = "انتهت مهلة تحديد الموقع.";
-          status.textContent = reason + " يمكنك الضغط على «تحديد موقعي يدوياً».";
-        };
-        navigator.geolocation.getCurrentPosition(
-          onSuccess,
-          () => {
-            navigator.geolocation.getCurrentPosition(
-              onSuccess,
-              onErrorLowAcc,
-              { enableHighAccuracy: false, timeout: 12000, maximumAge: 60000 }
-            );
-          },
-          { enableHighAccuracy: true, timeout: 8000, maximumAge: 10000 }
-        );
-        if (watchId !== null) navigator.geolocation.clearWatch(watchId);
-        watchId = navigator.geolocation.watchPosition(
-          pos => {
-            if (sharingEnabled) applyPositionToMe(pos.coords.latitude, pos.coords.longitude, "تتبع مباشر نشط");
-          },
-          () => {},
-          { enableHighAccuracy: false, timeout: 15000, maximumAge: 30000 }
-        );
-      } else {
-        sharingEnabled = false;
-        pinModeActive = false;
-        const banner = document.getElementById("pin-mode-banner");
-        if (banner) banner.style.display = "none";
-        if (watchId !== null) {
-          navigator.geolocation.clearWatch(watchId);
-          watchId = null;
-        }
-        if (me) {
-          me.sharing = false;
-          me.lat = null;
-          me.lng = null;
-          me.status = "متوقف";
-          me.updated = nowTime();
-        }
-        saveDB(true);
-        btn.textContent = "موافقة ومشاركة 📍";
-        btn.classList.remove("stop");
-        status.textContent = "يتم التفعيل بموافقتك فقط • متوقف حالياً";
-        updateMapMarkers();
-        renderStories();
-      }
-    }
-
-    function escapeHTML(str) {
-      return String(str).replace(/[&<>"']/g, s => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[s]));
-    }
-
-    function formatMessageText(text) {
-      const safe = escapeHTML(text);
-      return safe.replace(/(https?:\/\/[^\s]+)/g, `<a href="$1" target="_blank" style="color:inherit;text-decoration:underline;">$1</a>`);
-    }
+      } catch (e) {}
+    })();
   </script>
- <script>
-(function () {
-  const DEFAULT_FAMILY_NAME = "عائلتنا";
-  const DEFAULT_FAMILY_CODE = "0670065406";
-
-  localStorage.setItem("ailatuna_family_name", DEFAULT_FAMILY_NAME);
-  localStorage.setItem("ailatuna_family_code", DEFAULT_FAMILY_CODE);
-
-  function applyDefaultCode() {
-    const codeInput = document.getElementById("member-code-input");
-    if (codeInput) {
-      codeInput.value = DEFAULT_FAMILY_CODE;
-      codeInput.dispatchEvent(new Event("input", { bubbles: true }));
-      codeInput.dispatchEvent(new Event("change", { bubbles: true }));
-    }
-
-    const familyTitle = document.getElementById("header-family-title");
-    if (familyTitle && !familyTitle.textContent.trim()) {
-      familyTitle.textContent = DEFAULT_FAMILY_NAME;
-    }
-
-    const errorBox = document.getElementById("member-error");
-    if (errorBox && errorBox.textContent.includes("الرمز السري")) {
-      errorBox.textContent = "";
-      errorBox.style.display = "none";
-    }
-  }
-
-  window.addEventListener("DOMContentLoaded", applyDefaultCode);
-  applyDefaultCode();
-})();
-</script>
 </body>
 </html>
