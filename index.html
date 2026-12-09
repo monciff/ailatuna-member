@@ -4,9 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#e1306c" />
-  <meta name="description" content="عائلتنا — منصة تواصل عائلية وألعاب أونلاين احترافية" />
+  <meta name="description" content="عائلتنا — دردشة، صور، ودعوات أونلاين لألعاب 8-Ball Pool وLudo King" />
   <link rel="manifest" href="manifest.json" />
-  <title>عائلتنا • Ailatuna Ultra</title>
+  <title>عائلتنا • Ailatuna Online</title>
   <style>
     :root {
       --bg: #fafafa;
@@ -14,9 +14,11 @@
       --surface-2: #f2f3f5;
       --ink: #121212;
       --muted: #737373;
-      --border: rgba(0, 0, 0, 0.08);
+      --border: rgba(0, 0, 0, 0.09);
       --ig-grad: linear-gradient(45deg, #f09433 0%, #e6683c 25%, #dc2743 50%, #cc2366 75%, #bc1888 100%);
       --blue: #0095f6;
+      --green: #16a34a;
+      --danger: #dc2626;
       --shadow: 0 14px 36px rgba(0, 0, 0, 0.09);
     }
 
@@ -38,20 +40,16 @@
       background: var(--bg);
       color: var(--ink);
       min-height: 100vh;
-      transition: background 0.25s, color 0.25s;
     }
 
-    /* شاشة الدخول (تظهر مرة واحدة فقط لأول استخدام) */
+    /* شاشة الدخول (مرة واحدة فقط) */
     .auth-screen {
       min-height: 100vh;
       display: none;
       align-items: center;
       justify-content: center;
       padding: 20px;
-      background:
-        radial-gradient(circle at 15% 15%, rgba(240, 148, 51, 0.16), transparent 40%),
-        radial-gradient(circle at 85% 85%, rgba(188, 24, 136, 0.18), transparent 45%),
-        var(--bg);
+      background: radial-gradient(circle at 15% 15%, rgba(240,148,51,0.16), transparent 40%), radial-gradient(circle at 85% 85%, rgba(188,24,136,0.18), transparent 45%), var(--bg);
     }
     .auth-screen.visible { display: flex; }
 
@@ -61,27 +59,19 @@
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 28px;
-      padding: 30px 24px;
+      padding: 28px 22px;
       box-shadow: var(--shadow);
       text-align: center;
-      animation: popIn 0.35s ease;
-    }
-
-    @keyframes popIn {
-      from { opacity: 0; transform: scale(0.96) translateY(8px); }
-      to { opacity: 1; transform: scale(1) translateY(0); }
     }
 
     .ig-logo-ring {
-      width: 80px;
-      height: 80px;
-      margin: 0 auto 14px;
+      width: 78px;
+      height: 78px;
+      margin: 0 auto 12px;
       border-radius: 24px;
       padding: 3px;
       background: var(--ig-grad);
-      box-shadow: 0 10px 25px rgba(220, 39, 67, 0.28);
     }
-
     .ig-logo-inner {
       width: 100%;
       height: 100%;
@@ -89,82 +79,52 @@
       background: var(--surface);
       display: grid;
       place-items: center;
-      font-size: 38px;
+      font-size: 36px;
       font-weight: 900;
       background-image: var(--ig-grad);
       -webkit-background-clip: text;
       -webkit-text-fill-color: transparent;
     }
 
-    .brand-script {
-      font-size: 28px;
-      font-weight: 900;
-      margin: 0 0 4px;
-    }
-
-    .subtitle {
-      font-size: 13.5px;
-      color: var(--muted);
-      margin: 0 0 18px;
-    }
-
-    .quick-pills {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: center;
-      gap: 7px;
-      margin-bottom: 16px;
-    }
-
+    .quick-pills { display: flex; flex-wrap: wrap; justify-content: center; gap: 7px; margin: 12px 0 14px; }
     .q-pill {
       border: 1px solid var(--border);
       background: var(--surface-2);
       color: var(--ink);
-      padding: 7px 14px;
+      padding: 7px 13px;
       border-radius: 999px;
-      font-size: 13px;
+      font-size: 12.5px;
       font-weight: 700;
       cursor: pointer;
-      transition: 0.2s;
     }
-    .q-pill.active, .q-pill:hover {
-      background: var(--ig-grad);
-      color: #fff;
-      border-color: transparent;
-    }
+    .q-pill.active, .q-pill:hover { background: var(--ig-grad); color: #fff; border-color: transparent; }
 
-    .ig-input {
+    .ig-input, .ig-select {
       width: 100%;
-      padding: 13px 15px;
-      margin-bottom: 12px;
+      padding: 12px 14px;
+      margin-bottom: 10px;
       border-radius: 14px;
       border: 1px solid var(--border);
       background: var(--surface-2);
       color: var(--ink);
-      font-size: 15px;
+      font-size: 14.5px;
       font-family: inherit;
-      text-align: right;
     }
-    .ig-input:focus {
-      outline: none;
-      border-color: #dc2743;
-      background: var(--surface);
-    }
+    .ig-input:focus, .ig-select:focus { outline: none; border-color: #dc2743; background: var(--surface); }
 
     .ig-btn {
       width: 100%;
-      padding: 14px;
+      padding: 13px;
       border: 0;
       border-radius: 14px;
       background: var(--ig-grad);
       color: #fff;
-      font-size: 16px;
+      font-size: 15.5px;
       font-weight: 800;
       cursor: pointer;
-      box-shadow: 0 10px 22px rgba(220, 39, 67, 0.26);
     }
 
-    /* الهيكل الرئيسي للتطبيق (تصميم إنستقرام متطور) */
+    /* التطبيق الرئيسي */
     .shell {
       display: none;
       max-width: 520px;
@@ -183,98 +143,64 @@
       z-index: 30;
       background: var(--surface);
       border-bottom: 1px solid var(--border);
-      padding: 10px 16px;
+      padding: 10px 14px;
       display: flex;
       align-items: center;
       justify-content: space-between;
+      gap: 6px;
     }
 
     .ig-wordmark {
-      font-size: 22px;
+      font-size: 20px;
       font-weight: 900;
       background: var(--ig-grad);
       -webkit-background-clip: text;
       -webkit-text-fill-color: transparent;
     }
 
-    .header-icons {
-      display: flex;
-      align-items: center;
-      gap: 7px;
-    }
-
     .h-icon {
       border: 1px solid var(--border);
       background: var(--surface-2);
       color: var(--ink);
-      height: 36px;
-      padding: 0 11px;
-      border-radius: 12px;
-      font-size: 12.5px;
+      height: 34px;
+      padding: 0 10px;
+      border-radius: 11px;
+      font-size: 12px;
       font-weight: 700;
       cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
     }
 
-    /* شريط القصص Stories */
+    /* شريط الدعوات الواردة / المرسلة */
+    .invite-bar {
+      display: none;
+      padding: 10px 14px;
+      background: linear-gradient(90deg, rgba(240,148,51,0.14), rgba(188,24,136,0.14));
+      border-bottom: 1px solid var(--border);
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .invite-bar.show { display: flex; }
+
+    /* القصص */
     .stories-bar {
       display: flex;
-      gap: 12px;
-      padding: 12px 14px;
+      gap: 11px;
+      padding: 10px 14px;
       overflow-x: auto;
       border-bottom: 1px solid var(--border);
       scrollbar-width: none;
     }
     .stories-bar::-webkit-scrollbar { display: none; }
-
-    .story-item {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 5px;
-      flex-shrink: 0;
-      cursor: pointer;
-      width: 66px;
-    }
-
-    .story-ring {
-      width: 60px;
-      height: 60px;
-      border-radius: 50%;
-      padding: 2.5px;
-      background: var(--ig-grad);
-      display: grid;
-      place-items: center;
-    }
+    .story-item { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 62px; flex-shrink: 0; cursor: pointer; }
+    .story-ring { width: 56px; height: 56px; border-radius: 50%; padding: 2.5px; background: var(--ig-grad); display: grid; place-items: center; }
     .story-ring.add { background: var(--border); }
-
-    .story-avatar {
-      width: 100%;
-      height: 100%;
-      border-radius: 50%;
-      background: var(--surface);
-      border: 2px solid var(--surface);
-      display: grid;
-      place-items: center;
-      font-weight: 800;
-      font-size: 18px;
-      overflow: hidden;
-      color: var(--ink);
-    }
+    .story-avatar { width: 100%; height: 100%; border-radius: 50%; background: var(--surface); border: 2px solid var(--surface); display: grid; place-items: center; font-weight: 800; overflow: hidden; }
     .story-avatar img { width: 100%; height: 100%; object-fit: cover; }
+    .story-name { font-size: 11px; font-weight: 600; max-width: 60px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-    .story-name {
-      font-size: 11.5px;
-      font-weight: 600;
-      max-width: 64px;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-
-    /* شريط التنقل السفلي */
+    /* التنقل السفلي */
     .bottom-nav {
       position: fixed;
       bottom: 0;
@@ -286,10 +212,9 @@
       background: var(--surface);
       border-top: 1px solid var(--border);
       display: grid;
-      grid-template-columns: repeat(4, 1fr);
+      grid-template-columns: repeat(3, 1fr);
       z-index: 35;
     }
-
     .nav-btn {
       border: 0;
       background: none;
@@ -299,7 +224,7 @@
       align-items: center;
       justify-content: center;
       gap: 2px;
-      font-size: 11px;
+      font-size: 11.5px;
       font-weight: 700;
       cursor: pointer;
     }
@@ -309,7 +234,7 @@
     .view { display: none; flex: 1; flex-direction: column; }
     .view.active { display: flex; }
 
-    /* دردشة Direct */
+    /* الدردشة + حذف الصور */
     .chat-feed {
       flex: 1;
       padding: 14px;
@@ -319,79 +244,37 @@
       overflow-y: auto;
       min-height: 55vh;
     }
-
-    .dm-row {
-      display: flex;
-      flex-direction: column;
-      max-width: 80%;
-      align-self: flex-start;
-    }
-    .dm-row.mine {
-      align-self: flex-end;
-      align-items: flex-end;
-    }
-
-    .dm-sender {
-      font-size: 11px;
-      font-weight: 700;
-      color: var(--muted);
-      margin: 0 8px 3px;
-    }
-
+    .dm-row { display: flex; flex-direction: column; max-width: 82%; align-self: flex-start; }
+    .dm-row.mine { align-self: flex-end; align-items: flex-end; }
+    .dm-sender { font-size: 11px; font-weight: 700; color: var(--muted); margin: 0 8px 3px; }
     .dm-bubble {
       position: relative;
-      padding: 11px 15px;
+      padding: 10px 14px;
       border-radius: 20px;
       background: var(--surface-2);
       color: var(--ink);
       font-size: 14.5px;
       line-height: 1.5;
       word-break: break-word;
-      user-select: none;
     }
-    .dm-row.mine .dm-bubble {
-      background: var(--ig-grad);
-      color: #fff;
-      border-bottom-left-radius: 6px;
-    }
-    .dm-row:not(.mine) .dm-bubble { border-bottom-right-radius: 6px; }
-
-    .dm-img {
-      max-width: 230px;
-      border-radius: 16px;
-      margin-top: 4px;
-      display: block;
-    }
-
-    .dm-heart {
-      position: absolute;
-      bottom: -8px;
-      left: 8px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 999px;
-      padding: 1px 6px;
-      font-size: 12px;
-      box-shadow: 0 2px 6px rgba(0,0,0,0.12);
-    }
-
-    .emoji-drawer {
-      display: none;
-      flex-wrap: wrap;
-      gap: 6px;
-      padding: 8px 12px;
-      background: var(--surface);
-      border-top: 1px solid var(--border);
-    }
-    .emoji-drawer.open { display: flex; }
-    .e-btn {
+    .dm-row.mine .dm-bubble { background: var(--ig-grad); color: #fff; }
+    .dm-photo-box { position: relative; margin-top: 6px; display: inline-block; }
+    .dm-img { max-width: 230px; border-radius: 14px; display: block; }
+    .del-photo-btn {
+      margin-top: 6px;
       border: 0;
-      background: var(--surface-2);
-      border-radius: 10px;
-      padding: 6px 9px;
-      font-size: 19px;
+      border-radius: 9px;
+      background: rgba(220, 38, 38, 0.9);
+      color: #fff;
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 4px 10px;
       cursor: pointer;
     }
+
+    .emoji-drawer { display: none; flex-wrap: wrap; gap: 6px; padding: 8px 12px; background: var(--surface); border-top: 1px solid var(--border); }
+    .emoji-drawer.open { display: flex; }
+    .e-btn { border: 0; background: var(--surface-2); border-radius: 10px; padding: 6px 9px; font-size: 19px; cursor: pointer; }
 
     .dm-composer {
       display: flex;
@@ -403,7 +286,6 @@
       position: sticky;
       bottom: 60px;
     }
-
     .dm-pill {
       flex: 1;
       display: flex;
@@ -414,62 +296,37 @@
       border-radius: 999px;
       padding: 4px 10px;
     }
-    .dm-pill input {
-      flex: 1;
-      border: 0;
-      background: transparent;
-      color: var(--ink);
-      font-size: 14.5px;
-      padding: 8px 4px;
-      font-family: inherit;
-    }
+    .dm-pill input { flex: 1; border: 0; background: transparent; color: var(--ink); font-size: 14.5px; padding: 8px 4px; font-family: inherit; }
     .dm-pill input:focus { outline: none; }
+    .circle-action { width: 34px; height: 34px; border-radius: 50%; border: 0; background: var(--ig-grad); color: #fff; font-size: 16px; cursor: pointer; }
+    .send-link { border: 0; background: none; color: var(--blue); font-weight: 800; font-size: 14px; cursor: pointer; padding: 6px; }
 
-    .circle-action {
-      width: 34px;
-      height: 34px;
-      border-radius: 50%;
-      border: 0;
-      background: var(--ig-grad);
-      color: #fff;
-      font-size: 16px;
-      display: grid;
-      place-items: center;
-      cursor: pointer;
-      flex-shrink: 0;
-    }
-
-    .send-link {
-      border: 0;
-      background: none;
-      color: var(--blue);
+    /* صالة الألعاب */
+    .games-hub { padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+    .game-switch-bar { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .g-choice {
+      padding: 12px;
+      border-radius: 16px;
+      border: 1.5px solid var(--border);
+      background: var(--surface-2);
+      color: var(--ink);
       font-weight: 800;
       font-size: 14px;
       cursor: pointer;
-      padding: 6px;
     }
+    .g-choice.active { border-color: #dc2743; background: rgba(220,39,67,0.12); color: #dc2743; }
 
-    /* الألعاب */
-    .arena-wrap {
-      padding: 14px;
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-    }
-
-    .match-banner {
+    .status-card {
       background: var(--surface-2);
       border: 1px solid var(--border);
-      border-radius: 18px;
-      padding: 12px 14px;
+      border-radius: 16px;
+      padding: 11px 14px;
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 8px;
       flex-wrap: wrap;
     }
-
-    .team-tag { font-size: 12.5px; font-weight: 800; }
 
     .btn-sm {
       border: 1px solid var(--border);
@@ -481,166 +338,84 @@
       font-weight: 700;
       cursor: pointer;
     }
-    .btn-sm.grad {
-      background: var(--ig-grad);
-      color: #fff;
-      border: 0;
-    }
+    .btn-sm.grad { background: var(--ig-grad); color: #fff; border: 0; }
+    .btn-sm.ok { background: var(--green); color: #fff; border: 0; }
+    .btn-sm.bad { background: var(--danger); color: #fff; border: 0; }
 
-    /* 1. الدومينو الملكي */
-    .domino-felt {
-      min-height: 155px;
+    /* 8-Ball Pool */
+    .pool-cabinet {
+      background: linear-gradient(145deg, #6b3416, #3c1b09);
+      padding: 11px;
       border-radius: 22px;
-      padding: 16px;
-      background: radial-gradient(circle at center, #1b6b3e 0%, #0d3d22 100%);
-      border: 6px solid #4a2810;
-      box-shadow: inset 0 4px 18px rgba(0,0,0,0.45), 0 8px 20px rgba(0,0,0,0.15);
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
+      box-shadow: 0 12px 26px rgba(0,0,0,0.25);
     }
-
-    .ivory-tile {
-      display: inline-flex;
-      background: linear-gradient(145deg, #ffffff, #ede8dc);
-      border: 1.5px solid #c7bea8;
-      border-radius: 10px;
-      box-shadow: 0 4px 0 #b8ae96, 0 6px 12px rgba(0,0,0,0.3);
-      cursor: pointer;
-      transition: transform 0.14s;
-      overflow: hidden;
-    }
-    .ivory-tile:hover { transform: translateY(-3px); }
-
-    .pip-face {
-      width: 38px;
-      height: 38px;
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      grid-template-rows: repeat(3, 1fr);
-      padding: 5px;
-      place-items: center;
-    }
-    .pip-face:first-child { border-left: 1.5px solid #bdb39b; }
-    .pip {
-      width: 6.5px;
-      height: 6.5px;
-      border-radius: 50%;
-      background: #1a1a1a;
-    }
-
-    .hand-dock {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: center;
-      gap: 9px;
-      padding: 12px;
-      background: var(--surface-2);
-      border-radius: 18px;
-      border: 1px solid var(--border);
-    }
-
-    /* 2. شيش بيش */
-    .backgammon-board {
-      background: linear-gradient(135deg, #5c2d16, #3d1c0c);
-      padding: 10px;
-      border-radius: 20px;
-      border: 4px solid #2b1206;
-      box-shadow: 0 10px 25px rgba(0,0,0,0.22);
-    }
-
-    .bg-inner {
-      background: #e6cfa7;
-      border-radius: 12px;
-      padding: 8px;
-      display: grid;
-      grid-template-columns: 1fr 14px 1fr;
-      gap: 4px;
-    }
-
-    .bg-half {
-      display: grid;
-      grid-template-columns: repeat(6, 1fr);
-      gap: 3px;
-      height: 150px;
-    }
-
-    .bg-point {
-      position: relative;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: flex-start;
-      padding-top: 4px;
-    }
-    .bg-point::before {
-      content: "";
-      position: absolute;
-      inset: 0;
-      clip-path: polygon(50% 92%, 6% 0%, 94% 0%);
-      background: #8b261d;
-      opacity: 0.85;
-    }
-    .bg-point:nth-child(even)::before { background: #2b2118; }
-
-    .checker {
-      position: relative;
-      z-index: 2;
-      width: 20px;
-      height: 20px;
-      border-radius: 50%;
-      margin-bottom: 2px;
-      box-shadow: 0 2px 4px rgba(0,0,0,0.45), inset 0 2px 3px rgba(255,255,255,0.45);
-    }
-    .checker.p1 { background: radial-gradient(circle at 30% 30%, #fff, #d6ccb8); border: 1px solid #9e927b; }
-    .checker.p2 { background: radial-gradient(circle at 30% 30%, #444, #111); border: 1px solid #000; }
-
-    .dice-3d-row {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 18px;
-      margin: 14px 0 8px;
-    }
-
-    .die-3d {
-      width: 62px;
-      height: 62px;
-      border-radius: 15px;
-      background: linear-gradient(145deg, #ffffff, #e8e4dc);
-      box-shadow: 0 6px 0 #bfb8aa, 0 10px 20px rgba(0,0,0,0.35);
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      grid-template-rows: repeat(3, 1fr);
-      padding: 9px;
-      place-items: center;
-      transition: transform 0.35s ease;
-    }
-    .die-3d.spin { transform: rotate(360deg) scale(1.08); }
-    .die-dot {
-      width: 10px;
-      height: 10px;
-      border-radius: 50%;
-      background: #181818;
-    }
-    .die-dot.red { background: #dc2626; }
-
-    /* 3. بلياردو */
-    .pool-frame {
-      background: linear-gradient(145deg, #6e351a, #421d0c);
-      padding: 12px;
-      border-radius: 24px;
-      box-shadow: 0 14px 30px rgba(0,0,0,0.28);
-    }
-    canvas#proPoolCanvas {
+    canvas#pool8Canvas {
       width: 100%;
       max-width: 440px;
       display: block;
       margin: 0 auto;
       border-radius: 14px;
       touch-action: none;
+    }
+
+    /* Ludo King Board */
+    .ludo-frame {
+      background: var(--surface-2);
+      border: 2px solid var(--border);
+      border-radius: 20px;
+      padding: 10px;
+    }
+    .ludo-grid {
+      display: grid;
+      grid-template-columns: repeat(15, 1fr);
+      grid-template-rows: repeat(15, 1fr);
+      aspect-ratio: 1 / 1;
+      width: 100%;
+      max-width: 430px;
+      margin: 0 auto;
+      background: #ffffff;
+      border: 2px solid #222;
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    .ludo-cell {
+      border: 0.5px solid rgba(0,0,0,0.16);
+      display: grid;
+      place-items: center;
+      font-size: 10px;
+      font-weight: 900;
+      position: relative;
+      cursor: pointer;
+    }
+    .c-red { background: #ef4444; color: #fff; }
+    .c-green { background: #22c55e; color: #fff; }
+    .c-yellow { background: #eab308; color: #111; }
+    .c-blue { background: #3b82f6; color: #fff; }
+    .c-safe::after { content: "★"; font-size: 11px; opacity: 0.75; }
+
+    .token-dot {
+      width: 72%;
+      height: 72%;
+      border-radius: 50%;
+      border: 2px solid #ffffff;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.45);
+      display: grid;
+      place-items: center;
+      font-size: 9px;
+      color: #fff;
+      font-weight: 900;
+    }
+
+    .dice-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-top: 10px;
+      padding: 10px 12px;
+      background: var(--surface);
+      border-radius: 14px;
+      border: 1px solid var(--border);
     }
 
     /* النوافذ المنبثقة */
@@ -650,7 +425,7 @@
       inset: 0;
       background: rgba(0,0,0,0.65);
       backdrop-filter: blur(4px);
-      z-index: 60;
+      z-index: 70;
       align-items: center;
       justify-content: center;
       padding: 18px;
@@ -666,36 +441,16 @@
       border: 1px solid var(--border);
       box-shadow: var(--shadow);
     }
-    .mode-switch {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 8px;
-      margin: 12px 0;
-    }
-    .mode-opt {
-      padding: 11px;
-      border-radius: 14px;
-      border: 1.5px solid var(--border);
-      background: var(--surface-2);
-      color: var(--ink);
-      font-weight: 800;
-      cursor: pointer;
-    }
-    .mode-opt.active {
-      border-color: #dc2743;
-      background: rgba(220, 39, 67, 0.12);
-      color: #dc2743;
-    }
   </style>
 </head>
 <body>
 
-  <!-- شاشة الدخول (مرة واحدة فقط عند أول فتح) -->
+  <!-- شاشة الدخول (تظهر مرة واحدة فقط) -->
   <section id="authScreen" class="auth-screen">
     <div class="auth-box">
       <div class="ig-logo-ring"><div class="ig-logo-inner">ع</div></div>
-      <h1 class="brand-script">عائلتنا</h1>
-      <p class="subtitle">تواصل عائلي • قصص • دومينو • شيش بيش • بلياردو</p>
+      <h2 style="margin:0 0 4px;font-weight:900;">عائلتنا</h2>
+      <p style="margin:0 0 12px;font-size:13px;color:var(--muted);">دردشة • صور • 8-Ball Pool • Ludo King أونلاين</p>
 
       <div class="quick-pills" id="presetNames">
         <button type="button" class="q-pill" data-name="الأم">الأم</button>
@@ -710,21 +465,30 @@
     </div>
   </section>
 
-  <!-- واجهة التطبيق الرئيسية -->
+  <!-- التطبيق الرئيسي -->
   <main id="appShell" class="shell">
     <header class="ig-header">
       <div class="ig-wordmark">عائلتنا</div>
-      <div class="header-icons">
-        <button id="themeBtn" class="h-icon" type="button" title="تغيير المظهر">🌓</button>
-        <button id="onlineSetupBtn" class="h-icon" type="button">🌐 أونلاين</button>
-        <button id="exitBtn" class="h-icon" type="button">خروج</button>
+      <div style="display:flex;gap:6px;">
+        <button id="themeBtn" class="h-icon" type="button">🌓</button>
+        <button id="onlineBtn" class="h-icon" type="button">🌐 أونلاين</button>
+        <button id="logoutBtn" class="h-icon" type="button">خروج</button>
       </div>
     </header>
 
-    <!-- شريط قصص العائلة (Stories) -->
+    <!-- شريط الدعوات الواردة لألعاب الأونلاين -->
+    <div id="inviteBar" class="invite-bar">
+      <span id="inviteText" style="font-size:12.5px;font-weight:800;"></span>
+      <div style="display:flex;gap:6px;">
+        <button id="acceptInviteBtn" class="btn-sm ok" type="button">قبول الدعوة</button>
+        <button id="declineInviteBtn" class="btn-sm bad" type="button">رفض</button>
+      </div>
+    </div>
+
+    <!-- قصص العائلة -->
     <div class="stories-bar" id="storiesBar"></div>
 
-    <!-- 1. قسم المحادثات (Direct) -->
+    <!-- 1. قسم المحادثات والصور -->
     <section id="chatView" class="view active">
       <div id="chatFeed" class="chat-feed"></div>
 
@@ -735,217 +499,146 @@
         <button type="button" class="e-btn">🌹</button>
         <button type="button" class="e-btn">👏</button>
         <button type="button" class="e-btn">🔥</button>
-        <button type="button" class="e-btn">🤲</button>
-        <button type="button" class="e-btn">☕</button>
-        <button type="button" class="e-btn">🎲</button>
         <button type="button" class="e-btn">🎱</button>
+        <button type="button" class="e-btn">🎲</button>
       </div>
 
       <div class="dm-composer">
         <div class="dm-pill">
-          <button id="camBtn" class="circle-action" type="button" title="التقاط صورة">📷</button>
+          <button id="camBtn" class="circle-action" type="button" title="التقاط أو اختيار صورة">📷</button>
           <input id="camInput" type="file" accept="image/*" capture="environment" hidden />
-          <input id="msgInput" type="text" placeholder="مراسلة العائلة..." />
+          <input id="msgInput" type="text" placeholder="اكتب رسالة للعائلة..." />
           <button id="emojiBtn" type="button" style="border:0;background:none;font-size:20px;cursor:pointer;">😊</button>
         </div>
         <button id="sendMsgBtn" class="send-link" type="button">إرسال</button>
       </div>
     </section>
 
-    <!-- 2. لعبة الدومينو الملكي -->
-    <section id="dominoView" class="view">
-      <div class="arena-wrap">
-        <div class="match-banner">
+    <!-- 2. قسم الألعاب (8-Ball Pool & Ludo King) -->
+    <section id="gamesView" class="view">
+      <div class="games-hub">
+        <div class="game-switch-bar">
+          <button id="pickPoolGameBtn" class="g-choice active" type="button">🎱 8-Ball Pool</button>
+          <button id="pickLudoGameBtn" class="g-choice" type="button">🎲 Ludo King</button>
+        </div>
+
+        <div class="status-card">
           <div>
-            <div class="team-tag" id="dominoMatchTitle">مباراة دومينو</div>
-            <div style="font-size:12px;color:var(--muted);" id="dominoTurnInfo">اختر المنافسين لبدء اللعب</div>
+            <div id="matchPlayersLabel" style="font-size:13px;font-weight:800;">اختر منافساً وأرسل دعوة للعب</div>
+            <div id="matchRuleHint" style="font-size:11.5px;color:var(--muted);">بانتظار إرسال الدعوة أو قبولها</div>
           </div>
           <div style="display:flex;gap:6px;">
-            <button class="btn-sm" id="dominoDrawBtn" type="button">سحب</button>
-            <button class="btn-sm grad" onclick="openMatchModal('domino')" type="button">المنافسون</button>
+            <button id="resetActiveGameBtn" class="btn-sm" type="button">إعادة</button>
+            <button id="openInviteModalBtn" class="btn-sm grad" type="button">إرسال دعوة</button>
           </div>
         </div>
 
-        <div id="dominoBoard" class="domino-felt"></div>
-
-        <div style="font-size:12.5px;font-weight:700;color:var(--muted);">قطعك (اضغط على القطعة لإنزالها):</div>
-        <div id="dominoMyHand" class="hand-dock"></div>
-      </div>
-    </section>
-
-    <!-- 3. لعبة شيش بيش -->
-    <section id="sheshView" class="view">
-      <div class="arena-wrap">
-        <div class="match-banner">
-          <div>
-            <div class="team-tag" id="sheshMatchTitle">طاولة شيش بيش</div>
-            <div style="font-size:12px;color:var(--muted);" id="sheshTurnInfo">الدور الحالي</div>
-          </div>
-          <button class="btn-sm grad" onclick="openMatchModal('shesh')" type="button">المنافسون</button>
+        <!-- لعبة 8-Ball Pool -->
+        <div id="poolArena" class="pool-cabinet">
+          <canvas id="pool8Canvas" width="360" height="480"></canvas>
         </div>
 
-        <div class="backgammon-board">
-          <div class="bg-inner" id="bgBoardGrid"></div>
-          <div class="dice-3d-row">
-            <div class="die-3d" id="dieBox1"></div>
-            <div class="die-3d" id="dieBox2"></div>
-          </div>
-          <div style="text-align:center;color:#fff;font-weight:800;font-size:14px;margin-bottom:10px;" id="sheshCallText">
-            جاهز لرمي النرد!
-          </div>
-          <div style="text-align:center;">
-            <button id="rollSheshBtn" class="ig-btn" type="button" style="max-width:230px;">🎲 ارمِ النرد وحرّك</button>
-          </div>
-        </div>
-
-        <div class="match-banner" style="justify-content:space-around;text-align:center;">
-          <div>
-            <div style="font-size:11.5px;color:var(--muted);" id="sheshTeamALabel">فريقك</div>
-            <strong style="font-size:22px;" id="sheshScoreA">0</strong>
-          </div>
-          <div>
-            <div style="font-size:11.5px;color:var(--muted);" id="sheshTeamBLabel">المنافس</div>
-            <strong style="font-size:22px;" id="sheshScoreB">0</strong>
+        <!-- لعبة Ludo King -->
+        <div id="ludoArena" class="ludo-frame" style="display:none;">
+          <div id="ludoBoardGrid" class="ludo-grid"></div>
+          <div class="dice-bar">
+            <button id="rollLudoDiceBtn" class="ig-btn" type="button" style="max-width:170px;padding:10px;">🎲 رمي النرد (<span id="ludoDiceVal">6</span>)</button>
+            <div id="ludoTurnMsg" style="font-size:12.5px;font-weight:800;">أخرج حجراً بالرقم 6 أو حرّك حجراً</div>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- 4. لعبة البلياردو الاحترافي -->
-    <section id="poolView" class="view">
-      <div class="arena-wrap">
-        <div class="match-banner">
-          <div>
-            <div class="team-tag" id="poolMatchTitle">بلياردو 8-Ball</div>
-            <div style="font-size:12px;color:var(--muted);" id="poolTurnInfo">اسحب من الكرة البيضاء للتصويب</div>
-          </div>
-          <div style="display:flex;gap:6px;">
-            <button class="btn-sm" id="poolResetBtn" type="button">إعادة</button>
-            <button class="btn-sm grad" onclick="openMatchModal('pool')" type="button">المنافسون</button>
-          </div>
-        </div>
+    <!-- 3. تبويب الدعوات والمنافسين -->
+    <section id="invitesView" class="view">
+      <div class="games-hub">
+        <div class="status-card" style="flex-direction:column;align-items:stretch;">
+          <h3 style="margin:0 0 6px;">إرسال دعوة مباراة أونلاين</h3>
+          <label style="font-size:12.5px;font-weight:700;">اللعبة:</label>
+          <select id="inviteGameSelect" class="ig-select">
+            <option value="pool">8-Ball Pool (بقواعد البلياردو)</option>
+            <option value="ludo">Ludo King (بقواعد اللودو والزهر)</option>
+          </select>
 
-        <div class="pool-frame">
-          <canvas id="proPoolCanvas" width="360" height="480"></canvas>
+          <label style="font-size:12.5px;font-weight:700;">نظام اللعب:</label>
+          <select id="inviteModeSelect" class="ig-select">
+            <option value="1v1">فردي (1 ضد 1)</option>
+            <option value="2v2">ثنائي (2 ضد 2)</option>
+          </select>
+
+          <label style="font-size:12.5px;font-weight:700;">اسم المنافس (المدعو):</label>
+          <input id="targetOpponentInput" class="ig-input" type="text" placeholder="مثال: أخي أو الأب" />
+
+          <div id="team2ExtraInputs" style="display:none;">
+            <input id="teamPartnerInput" class="ig-input" type="text" placeholder="اسم زميلك في الفريق" />
+            <input id="targetOpponent2Input" class="ig-input" type="text" placeholder="اسم المنافس الثاني" />
+          </div>
+
+          <div class="quick-pills" id="quickInviteTargets"></div>
+          <button id="sendGameInviteBtn" class="ig-btn" type="button">إرسال الدعوة للمنافس</button>
+          <div id="inviteSendStatus" style="margin-top:8px;font-size:12.5px;font-weight:700;color:var(--green);"></div>
         </div>
       </div>
     </section>
 
-    <!-- شريط التنقل السفلي -->
     <nav class="bottom-nav">
       <button class="nav-btn active" data-view="chatView" type="button"><span>💬</span><span>المحادثة</span></button>
-      <button class="nav-btn" data-view="dominoView" data-game="domino" type="button"><span>🁣</span><span>دومينو</span></button>
-      <button class="nav-btn" data-view="sheshView" data-game="shesh" type="button"><span>🎲</span><span>شيش بيش</span></button>
-      <button class="nav-btn" data-view="poolView" data-game="pool" type="button"><span>🎱</span><span>بلياردو</span></button>
+      <button class="nav-btn" data-view="gamesView" type="button"><span>🎮</span><span>الألعاب</span></button>
+      <button class="nav-btn" data-view="invitesView" type="button"><span>📩</span><span>الدعوات</span></button>
     </nav>
   </main>
 
-  <!-- نافذة اختيار المنافسين (فردي 1v1 أو ثنائي 2v2) -->
-  <div id="matchModal" class="modal">
-    <div class="modal-box">
-      <h3 style="margin:0 0 4px;" id="modalGameHeading">إعداد المباراة</h3>
-      <p style="margin:0 0 10px;font-size:13px;color:var(--muted);">اختر نظام اللعب وحدد المنافسين</p>
-
-      <div class="mode-switch">
-        <button type="button" class="mode-opt active" id="mode1v1Btn">فردي (1 ضد 1)</button>
-        <button type="button" class="mode-opt" id="mode2v2Btn">ثنائي (2 ضد 2)</button>
-      </div>
-
-      <div id="partnerFieldWrap" style="display:none;">
-        <label style="font-size:12.5px;font-weight:700;display:block;margin-bottom:4px;">زميلك في الفريق:</label>
-        <input id="partnerNameInput" class="ig-input" type="text" placeholder="مثال: أخي" />
-      </div>
-
-      <label style="font-size:12.5px;font-weight:700;display:block;margin-bottom:4px;">المنافس الأول:</label>
-      <input id="opp1NameInput" class="ig-input" type="text" value="الكمبيوتر الذكي" />
-
-      <div id="opp2FieldWrap" style="display:none;">
-        <label style="font-size:12.5px;font-weight:700;display:block;margin-bottom:4px;">المنافس الثاني:</label>
-        <input id="opp2NameInput" class="ig-input" type="text" placeholder="مثال: الأب" />
-      </div>
-
-      <div class="quick-pills" id="opponentSuggestions"></div>
-
-      <div style="display:flex;gap:8px;margin-top:8px;">
-        <button id="startMatchBtn" class="ig-btn" type="button">ابدأ المباراة الآن</button>
-        <button id="closeMatchModalBtn" class="btn-sm" type="button">إلغاء</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- نافذة عرض/نشر قصة Story -->
-  <div id="storyModal" class="modal">
-    <div class="modal-box" style="text-align:center;">
-      <h3 id="storyModalTitle" style="margin:0 0 10px;">قصة العائلة</h3>
-      <div id="storyModalContent"></div>
-      <button id="closeStoryModalBtn" class="btn-sm" type="button" style="margin-top:12px;">إغلاق</button>
-    </div>
-  </div>
-
-  <!-- نافذة الربط أونلاين Firebase -->
+  <!-- نافذة ربط Firebase أونلاين -->
   <div id="onlineModal" class="modal">
     <div class="modal-box">
-      <h3 style="margin:0 0 6px;">الربط المباشر بين الهواتف (أونلاين)</h3>
-      <p style="font-size:13px;color:var(--muted);line-height:1.55;margin:0 0 10px;">
-        الصق رابط <strong>Firebase Realtime Database</strong> ليتحدث ويلعب جميع أفراد العائلة معاً في نفس اللحظة:
-      </p>
+      <h3 style="margin:0 0 6px;">الربط المباشر أونلاين</h3>
+      <p style="font-size:13px;color:var(--muted);margin:0 0 10px;">الصق رابط Firebase Realtime Database لتفعيل الدردشة وحذف الصور ودعوات الألعاب أونلاين:</p>
       <input id="fbUrlInput" class="ig-input" type="url" placeholder="https://xxxx-default-rtdb.firebaseio.com" />
       <div style="display:flex;gap:8px;">
         <button id="saveFbBtn" class="ig-btn" type="button">حفظ وتفعيل</button>
-        <button id="closeOnlineBtn" class="btn-sm" type="button">إغلاق</button>
+        <button id="closeOnlineModalBtn" class="btn-sm" type="button">إغلاق</button>
       </div>
+    </div>
+  </div>
+
+  <!-- نافذة القصص -->
+  <div id="storyModal" class="modal">
+    <div class="modal-box" style="text-align:center;">
+      <h3 id="storyModalTitle" style="margin:0 0 10px;">قصة العائلة</h3>
+      <div id="storyModalBody"></div>
+      <button id="closeStoryModalBtn" class="btn-sm" type="button" style="margin-top:12px;">إغلاق</button>
     </div>
   </div>
 
   <script>
     (function () {
       const FAMILY_CODE = "0670065406";
-      const ROOM = "ailatuna_" + FAMILY_CODE;
-      const STORAGE_USER_KEY = "ig_fam_user_permanent";
-      const STORAGE_LOGGED_KEY = "ig_fam_is_logged_in";
+      const ROOM = "ailatuna_v4_" + FAMILY_CODE;
+      const KEY_USER = "ailatuna_v4_user";
+      const KEY_LOGGED = "ailatuna_v4_logged";
+      const KEY_FB = "ailatuna_v4_fb";
 
-      let me = localStorage.getItem(STORAGE_USER_KEY) || "";
-      let isLoggedIn = localStorage.getItem(STORAGE_LOGGED_KEY) === "true";
-      let fbUrl = (localStorage.getItem("ig_fam_fb") || "").replace(/\/+$/, "");
+      let me = localStorage.getItem(KEY_USER) || "";
+      let isLogged = localStorage.getItem(KEY_LOGGED) === "true";
+      let fbUrl = (localStorage.getItem(KEY_FB) || "").replace(/\/+$/, "");
 
       const authScreen = document.getElementById("authScreen");
       const appShell = document.getElementById("appShell");
       const loginName = document.getElementById("loginName");
 
-      // مؤثرات صوتية خفيفة مدمجة
-      function playTone(freq, duration) {
-        try {
-          const ctx = new (window.AudioContext || window.webkitAudioContext)();
-          const osc = ctx.createOscillator();
-          const gain = ctx.createGain();
-          osc.type = "sine";
-          osc.frequency.value = freq;
-          gain.gain.setValueAtTime(0.08, ctx.currentTime);
-          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
-          osc.connect(gain);
-          gain.connect(ctx.destination);
-          osc.start();
-          osc.stop(ctx.currentTime + duration);
-        } catch (e) {}
-      }
-
-      function showAppDirectly() {
+      function openMainApp() {
         authScreen.classList.remove("visible");
         appShell.classList.add("active");
-        syncAll();
+        refreshAll();
       }
 
-      function showAuthOnce() {
+      function openLoginOnce() {
         appShell.classList.remove("active");
         authScreen.classList.add("visible");
       }
 
-      // الدخول التلقائي الدائم إذا سبق تسجيل الدخول ولو لمرة واحدة
-      if (isLoggedIn && me) {
-        showAppDirectly();
-      } else {
-        showAuthOnce();
-      }
+      if (isLogged && me) openMainApp();
+      else openLoginOnce();
 
       document.querySelectorAll("#presetNames .q-pill").forEach(btn => {
         btn.addEventListener("click", () => {
@@ -957,616 +650,468 @@
 
       document.getElementById("enterAppBtn").addEventListener("click", () => {
         me = (loginName.value || "فرد من العائلة").trim();
-        localStorage.setItem(STORAGE_USER_KEY, me);
-        localStorage.setItem(STORAGE_LOGGED_KEY, "true");
-        playTone(540, 0.14);
-        showAppDirectly();
+        localStorage.setItem(KEY_USER, me);
+        localStorage.setItem(KEY_LOGGED, "true");
+        openMainApp();
       });
 
-      document.getElementById("exitBtn").addEventListener("click", () => {
-        localStorage.removeItem(STORAGE_LOGGED_KEY);
-        showAuthOnce();
+      document.getElementById("logoutBtn").addEventListener("click", () => {
+        localStorage.removeItem(KEY_LOGGED);
+        openLoginOnce();
       });
 
-      document.getElementById("themeBtn").addEventListener("click", () => {
-        document.body.classList.toggle("dark");
-      });
+      document.getElementById("themeBtn").addEventListener("click", () => document.body.classList.toggle("dark"));
 
-      // Firebase / Local Storage Helper
-      async function dbGet(node) {
+      // طبقة المزامنة السحابية والمحلية
+      async function cloudGet(path) {
         if (fbUrl) {
           try {
-            const r = await fetch(`${fbUrl}/${ROOM}/${node}.json`);
-            if (r.ok) return await r.json();
+            const res = await fetch(`${fbUrl}/${ROOM}/${path}.json`);
+            if (res.ok) return await res.json();
           } catch (e) {}
         }
-        return JSON.parse(localStorage.getItem("ig_db_" + node) || "null");
+        return JSON.parse(localStorage.getItem("c4_" + path) || "null");
       }
 
-      async function dbPut(node, val) {
-        localStorage.setItem("ig_db_" + node, JSON.stringify(val));
+      async function cloudPut(path, data) {
+        localStorage.setItem("c4_" + path, JSON.stringify(data));
         if (fbUrl) {
           try {
-            await fetch(`${fbUrl}/${ROOM}/${node}.json`, {
+            await fetch(`${fbUrl}/${ROOM}/${path}.json`, {
               method: "PUT",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify(val)
+              body: JSON.stringify(data)
             });
           } catch (e) {}
         }
       }
 
-      // Online Setup Modal
+      // إعدادات أونلاين
       const onlineModal = document.getElementById("onlineModal");
-      document.getElementById("onlineSetupBtn").addEventListener("click", () => {
+      document.getElementById("onlineBtn").addEventListener("click", () => {
         document.getElementById("fbUrlInput").value = fbUrl;
         onlineModal.classList.add("open");
       });
-      document.getElementById("closeOnlineBtn").addEventListener("click", () => onlineModal.classList.remove("open"));
+      document.getElementById("closeOnlineModalBtn").addEventListener("click", () => onlineModal.classList.remove("open"));
       document.getElementById("saveFbBtn").addEventListener("click", () => {
         fbUrl = document.getElementById("fbUrlInput").value.trim().replace(/\/+$/, "");
-        localStorage.setItem("ig_fam_fb", fbUrl);
+        localStorage.setItem(KEY_FB, fbUrl);
         onlineModal.classList.remove("open");
-        syncAll();
+        refreshAll();
       });
 
-      // Navigation
-      let activeGameForModal = "domino";
-      document.querySelectorAll(".nav-btn").forEach(btn => {
-        btn.addEventListener("click", () => {
-          document.querySelectorAll(".nav-btn").forEach(b => b.classList.remove("active"));
-          document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
-          btn.classList.add("active");
-          document.getElementById(btn.dataset.view).classList.add("active");
-          if (btn.dataset.game) {
-            openMatchModal(btn.dataset.game);
-          }
-        });
-      });
+      // التنقل السفلي
+      function switchMainView(viewId) {
+        document.querySelectorAll(".nav-btn").forEach(b => b.classList.toggle("active", b.dataset.view === viewId));
+        document.querySelectorAll(".view").forEach(v => v.classList.toggle("active", v.id === viewId));
+        if (viewId === "gamesView") drawPool8();
+      }
+      document.querySelectorAll(".nav-btn").forEach(b => b.addEventListener("click", () => switchMainView(b.dataset.view)));
 
-      // Stories (قصص إنستقرام)
+      // القصص
       let stories = [];
       const storiesBar = document.getElementById("storiesBar");
       const storyModal = document.getElementById("storyModal");
 
       function renderStories() {
-        storiesBar.innerHTML = `
-          <div class="story-item" id="addStoryTrigger">
-            <div class="story-ring add"><div class="story-avatar">+</div></div>
-            <div class="story-name">قصتك</div>
-          </div>
-        `;
-        stories.forEach(st => {
-          const el = document.createElement("div");
-          el.className = "story-item";
-          el.innerHTML = `
-            <div class="story-ring">
-              <div class="story-avatar">${st.img ? `<img src="${st.img}" />` : escapeHtml(st.author[0] || "ع")}</div>
-            </div>
-            <div class="story-name">${escapeHtml(st.author)}</div>
-          `;
-          el.addEventListener("click", () => {
-            document.getElementById("storyModalTitle").textContent = "قصة " + st.author;
-            document.getElementById("storyModalContent").innerHTML = st.img
-              ? `<img src="${st.img}" style="max-width:100%;border-radius:16px;" /><p style="margin:8px 0 0;">${escapeHtml(st.caption || "")}</p>`
-              : `<div style="padding:24px;border-radius:18px;background:var(--ig-grad);color:#fff;font-size:18px;font-weight:800;">${escapeHtml(st.caption)}</div>`;
+        storiesBar.innerHTML = `<div class="story-item" id="addStoryBtn"><div class="story-ring add"><div class="story-avatar">+</div></div><div class="story-name">قصتك</div></div>`;
+        stories.forEach(s => {
+          const item = document.createElement("div");
+          item.className = "story-item";
+          item.innerHTML = `<div class="story-ring"><div class="story-avatar">${escapeHtml((s.author || "ع")[0])}</div></div><div class="story-name">${escapeHtml(s.author)}</div>`;
+          item.addEventListener("click", () => {
+            document.getElementById("storyModalTitle").textContent = "قصة " + s.author;
+            document.getElementById("storyModalBody").innerHTML = `<div style="padding:22px;border-radius:16px;background:var(--ig-grad);color:#fff;font-weight:800;font-size:17px;">${escapeHtml(s.caption)}</div>`;
             storyModal.classList.add("open");
           });
-          storiesBar.appendChild(el);
+          storiesBar.appendChild(item);
         });
-
-        document.getElementById("addStoryTrigger").addEventListener("click", () => {
-          document.getElementById("storyModalTitle").textContent = "نشر قصة جديدة للعائلة";
-          document.getElementById("storyModalContent").innerHTML = `
-            <input id="storyTextInp" class="ig-input" type="text" placeholder="اكتب حالة أو تحية سريعة..." />
-            <button id="publishStoryBtn" class="ig-btn" type="button">نشر القصة</button>
-          `;
+        document.getElementById("addStoryBtn").addEventListener("click", () => {
+          document.getElementById("storyModalTitle").textContent = "نشر قصة جديدة";
+          document.getElementById("storyModalBody").innerHTML = `<input id="newStoryTxt" class="ig-input" type="text" placeholder="اكتب حالتك الآن..." /><button id="saveStoryBtn" class="ig-btn" type="button">نشر</button>`;
           storyModal.classList.add("open");
-          document.getElementById("publishStoryBtn").addEventListener("click", async () => {
-            const txt = document.getElementById("storyTextInp").value.trim();
-            if (!txt) return;
-            stories.unshift({ author: me, caption: txt, img: "" });
+          document.getElementById("saveStoryBtn").addEventListener("click", async () => {
+            const t = document.getElementById("newStoryTxt").value.trim();
+            if (!t) return;
+            stories.unshift({ author: me, caption: t });
             if (stories.length > 15) stories.pop();
-            renderStories();
             storyModal.classList.remove("open");
-            playTone(620, 0.12);
-            await dbPut("stories", stories);
+            renderStories();
+            await cloudPut("stories", stories);
           });
         });
       }
       document.getElementById("closeStoryModalBtn").addEventListener("click", () => storyModal.classList.remove("open"));
 
-      // Direct Chat + Emoji + Camera + Double-tap Heart
-      let chatMessages = [];
+      // الدردشة + إمكانية حذف الصور المرسلة
+      let messages = [];
       const chatFeed = document.getElementById("chatFeed");
       const msgInput = document.getElementById("msgInput");
       const emojiDrawer = document.getElementById("emojiDrawer");
       const camInput = document.getElementById("camInput");
 
       document.getElementById("emojiBtn").addEventListener("click", () => emojiDrawer.classList.toggle("open"));
-      document.querySelectorAll(".e-btn").forEach(b => {
-        b.addEventListener("click", () => { msgInput.value += b.textContent; msgInput.focus(); });
-      });
+      document.querySelectorAll(".e-btn").forEach(b => b.addEventListener("click", () => { msgInput.value += b.textContent; msgInput.focus(); }));
       document.getElementById("camBtn").addEventListener("click", () => camInput.click());
 
       camInput.addEventListener("change", (e) => {
-        const f = e.target.files[0];
-        if (!f) return;
+        const file = e.target.files[0];
+        if (!file) return;
         const reader = new FileReader();
         reader.onload = (ev) => {
-          const im = new Image();
-          im.onload = () => {
+          const img = new Image();
+          img.onload = () => {
             const c = document.createElement("canvas");
-            const s = Math.min(1, 520 / im.width);
-            c.width = im.width * s;
-            c.height = im.height * s;
-            c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
-            postChat("", c.toDataURL("image/jpeg", 0.75));
+            const scale = Math.min(1, 520 / img.width);
+            c.width = img.width * scale;
+            c.height = img.height * scale;
+            c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+            sendChatMsg("", c.toDataURL("image/jpeg", 0.72));
           };
-          im.src = ev.target.result;
+          img.src = ev.target.result;
         };
-        reader.readAsDataURL(f);
+        reader.readAsDataURL(file);
         camInput.value = "";
       });
 
       function renderChat() {
         chatFeed.innerHTML = "";
-        if (!chatMessages.length) {
-          chatFeed.innerHTML = '<div style="text-align:center;color:var(--muted);font-size:13px;margin-top:28px;">ابدأ المحادثة مع العائلة • انقر مرتين على أي رسالة لوضع ❤️</div>';
+        if (!messages.length) {
+          chatFeed.innerHTML = `<div style="text-align:center;color:var(--muted);font-size:13px;margin-top:26px;">ابدأ الدردشة أو أرسل صورة للعائلة مع إمكانية حذفها متى شئت</div>`;
           return;
         }
-        chatMessages.forEach((m, i) => {
+        messages.forEach((m, idx) => {
           const row = document.createElement("div");
           row.className = "dm-row" + (m.sender === me ? " mine" : "");
+          const hasPhoto = Boolean(m.img);
           row.innerHTML = `
             <div class="dm-sender">${escapeHtml(m.sender)} • ${escapeHtml(m.time || "")}</div>
             <div class="dm-bubble">
               ${m.text ? `<div>${escapeHtml(m.text)}</div>` : ""}
-              ${m.img ? `<img class="dm-img" src="${m.img}" />` : ""}
-              ${m.liked ? `<span class="dm-heart">❤️</span>` : ""}
+              ${hasPhoto ? `
+                <div class="dm-photo-box">
+                  <img class="dm-img" src="${m.img}" alt="صورة مرسلة" />
+                  <button type="button" class="del-photo-btn" data-del-idx="${idx}">🗑️ حذف الصورة</button>
+                </div>
+              ` : ""}
             </div>
           `;
-          row.querySelector(".dm-bubble").addEventListener("dblclick", async () => {
-            chatMessages[i].liked = !chatMessages[i].liked;
-            playTone(740, 0.09);
-            renderChat();
-            await dbPut("chat", chatMessages);
-          });
+          const delBtn = row.querySelector("[data-del-idx]");
+          if (delBtn) {
+            delBtn.addEventListener("click", async () => {
+              messages[idx].img = "";
+              if (!messages[idx].text) {
+                messages.splice(idx, 1);
+              }
+              renderChat();
+              await cloudPut("chat", messages);
+            });
+          }
           chatFeed.appendChild(row);
         });
         chatFeed.scrollTop = chatFeed.scrollHeight;
       }
 
-      async function postChat(text, img) {
+      async function sendChatMsg(text, imgData) {
         const clean = (text || "").trim();
-        if (!clean && !img) return;
-        const d = new Date();
-        const time = d.getHours().toString().padStart(2, "0") + ":" + d.getMinutes().toString().padStart(2, "0");
-        chatMessages.push({ sender: me, text: clean, img: img || "", time, liked: false });
-        if (chatMessages.length > 60) chatMessages = chatMessages.slice(-60);
+        if (!clean && !imgData) return;
+        const now = new Date();
+        const time = now.getHours().toString().padStart(2, "0") + ":" + now.getMinutes().toString().padStart(2, "0");
+        messages.push({ sender: me, text: clean, img: imgData || "", time });
+        if (messages.length > 60) messages = messages.slice(-60);
         msgInput.value = "";
         emojiDrawer.classList.remove("open");
-        playTone(580, 0.1);
         renderChat();
-        await dbPut("chat", chatMessages);
+        await cloudPut("chat", messages);
       }
 
-      document.getElementById("sendMsgBtn").addEventListener("click", () => postChat(msgInput.value, ""));
-      msgInput.addEventListener("keydown", (e) => { if (e.key === "Enter") postChat(msgInput.value, ""); });
+      document.getElementById("sendMsgBtn").addEventListener("click", () => sendChatMsg(msgInput.value, ""));
+      msgInput.addEventListener("keydown", (e) => { if (e.key === "Enter") sendChatMsg(msgInput.value, ""); });
 
-      // Opponent & Team Setup Modal (1v1 & 2v2)
-      const matchModal = document.getElementById("matchModal");
-      let matchConfig = {
-        mode: "1v1",
-        teamA: [me || "أنا"],
-        teamB: ["الكمبيوتر الذكي"]
-      };
+      // نظام دعوات الألعاب أونلاين (1v1 و 2v2)
+      let currentInvite = null;
+      let activeMatch = { game: "pool", mode: "1v1", playersA: [], playersB: [], accepted: false };
 
-      window.openMatchModal = function (gameKey) {
-        activeGameForModal = gameKey;
-        const titles = {
-          domino: "إعداد مباراة الدومينو الملكي",
-          shesh: "إعداد طاولة شيش بيش",
-          pool: "إعداد طاولة بلياردو 8-Ball"
-        };
-        document.getElementById("modalGameHeading").textContent = titles[gameKey] || "إعداد المباراة";
+      document.getElementById("inviteModeSelect").addEventListener("change", (e) => {
+        document.getElementById("team2ExtraInputs").style.display = e.target.value === "2v2" ? "block" : "none";
+      });
 
-        const suggBox = document.getElementById("opponentSuggestions");
-        const familyMembers = Array.from(new Set(["الأم", "الأب", "أخي", "أختي", "الكمبيوتر الذكي", ...chatMessages.map(m => m.sender)])).filter(n => n && n !== me);
-        suggBox.innerHTML = "";
-        familyMembers.forEach(name => {
+      function renderQuickTargets() {
+        const box = document.getElementById("quickInviteTargets");
+        const candidates = Array.from(new Set(["الأم", "الأب", "أخي", "أختي", ...messages.map(m => m.sender)])).filter(n => n && n !== me);
+        box.innerHTML = "";
+        candidates.forEach(name => {
           const b = document.createElement("button");
           b.type = "button";
           b.className = "q-pill";
           b.textContent = name;
           b.addEventListener("click", () => {
-            if (matchConfig.mode === "2v2" && !document.getElementById("partnerNameInput").value) {
-              document.getElementById("partnerNameInput").value = name;
-            } else if (!document.getElementById("opp1NameInput").value || document.getElementById("opp1NameInput").value === "الكمبيوتر الذكي") {
-              document.getElementById("opp1NameInput").value = name;
-            } else {
-              document.getElementById("opp2NameInput").value = name;
-            }
+            document.getElementById("targetOpponentInput").value = name;
           });
-          suggBox.appendChild(b);
-        });
-
-        matchModal.classList.add("open");
-      };
-
-      document.getElementById("mode1v1Btn").addEventListener("click", () => {
-        matchConfig.mode = "1v1";
-        document.getElementById("mode1v1Btn").classList.add("active");
-        document.getElementById("mode2v2Btn").classList.remove("active");
-        document.getElementById("partnerFieldWrap").style.display = "none";
-        document.getElementById("opp2FieldWrap").style.display = "none";
-      });
-
-      document.getElementById("mode2v2Btn").addEventListener("click", () => {
-        matchConfig.mode = "2v2";
-        document.getElementById("mode2v2Btn").classList.add("active");
-        document.getElementById("mode1v1Btn").classList.remove("active");
-        document.getElementById("partnerFieldWrap").style.display = "block";
-        document.getElementById("opp2FieldWrap").style.display = "block";
-      });
-
-      document.getElementById("closeMatchModalBtn").addEventListener("click", () => matchModal.classList.remove("open"));
-
-      document.getElementById("startMatchBtn").addEventListener("click", () => {
-        const opp1 = document.getElementById("opp1NameInput").value.trim() || "المنافس 1";
-        if (matchConfig.mode === "2v2") {
-          const partner = document.getElementById("partnerNameInput").value.trim() || "زميلي";
-          const opp2 = document.getElementById("opp2NameInput").value.trim() || "المنافس 2";
-          matchConfig.teamA = [me, partner];
-          matchConfig.teamB = [opp1, opp2];
-        } else {
-          matchConfig.teamA = [me];
-          matchConfig.teamB = [opp1];
-        }
-        matchModal.classList.remove("open");
-        playTone(660, 0.14);
-
-        if (activeGameForModal === "domino") startDominoMatch();
-        if (activeGameForModal === "shesh") startSheshMatch();
-        if (activeGameForModal === "pool") startPoolMatch();
-      });
-
-      // Pip Renderer
-      const pipLayouts = {
-        0: [], 1: [4], 2: [0, 8], 3: [0, 4, 8],
-        4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8]
-      };
-
-      function createPipFaceHTML(val, redSix) {
-        const active = pipLayouts[val] || [];
-        let cells = "";
-        for (let i = 0; i < 9; i++) {
-          cells += active.includes(i)
-            ? `<span class="pip ${redSix && val === 6 ? "red" : ""}"></span>`
-            : `<span></span>`;
-        }
-        return cells;
-      }
-
-      // 1. DOMINO PRO ENGINE
-      let dominoData = { chain: [], stock: [], turn: "", label: "" };
-      let myDominoHand = [];
-
-      function buildDominoDeck() {
-        const d = [];
-        for (let i = 0; i <= 6; i++) for (let j = i; j <= 6; j++) d.push([i, j]);
-        return d.sort(() => Math.random() - 0.5);
-      }
-
-      async function startDominoMatch() {
-        const deck = buildDominoDeck();
-        myDominoHand = deck.splice(0, 7);
-        const first = deck.pop();
-        const vsLabel = `${matchConfig.teamA.join(" و ")} 🆚 ${matchConfig.teamB.join(" و ")}`;
-        dominoData = { chain: [first], stock: deck, turn: me, label: vsLabel };
-        await dbPut("domino_pro", dominoData);
-        renderDominoPro();
-      }
-
-      function renderDominoPro() {
-        document.getElementById("dominoMatchTitle").textContent = dominoData.label || "مباراة دومينو";
-        document.getElementById("dominoTurnInfo").textContent = `الدور الآن: ${dominoData.turn || me} • السحب المتبقي: ${(dominoData.stock || []).length}`;
-
-        const board = document.getElementById("dominoBoard");
-        board.innerHTML = "";
-        (dominoData.chain || []).forEach(tile => {
-          const el = document.createElement("div");
-          el.className = "ivory-tile";
-          el.innerHTML = `<div class="pip-face">${createPipFaceHTML(tile[0])}</div><div class="pip-face">${createPipFaceHTML(tile[1])}</div>`;
-          board.appendChild(el);
-        });
-
-        const handBox = document.getElementById("dominoMyHand");
-        handBox.innerHTML = "";
-        myDominoHand.forEach((tile, idx) => {
-          const el = document.createElement("div");
-          el.className = "ivory-tile";
-          el.innerHTML = `<div class="pip-face">${createPipFaceHTML(tile[0])}</div><div class="pip-face">${createPipFaceHTML(tile[1])}</div>`;
-          el.addEventListener("click", () => handleDominoPlay(idx));
-          handBox.appendChild(el);
+          box.appendChild(b);
         });
       }
 
-      async function handleDominoPlay(idx) {
-        const tile = myDominoHand[idx];
-        const chain = dominoData.chain || [];
-        if (!tile || !chain.length) return;
-        const left = chain[0][0];
-        const right = chain[chain.length - 1][1];
+      document.getElementById("sendGameInviteBtn").addEventListener("click", async () => {
+        const game = document.getElementById("inviteGameSelect").value;
+        const mode = document.getElementById("inviteModeSelect").value;
+        const opp1 = document.getElementById("targetOpponentInput").value.trim() || "منافس العائلة";
+        const partner = document.getElementById("teamPartnerInput").value.trim() || "زميل الفريق";
+        const opp2 = document.getElementById("targetOpponent2Input").value.trim() || "منافس 2";
 
-        if (tile[1] === left) { chain.unshift(tile); myDominoHand.splice(idx, 1); }
-        else if (tile[0] === left) { chain.unshift([tile[1], tile[0]]); myDominoHand.splice(idx, 1); }
-        else if (tile[0] === right) { chain.push(tile); myDominoHand.splice(idx, 1); }
-        else if (tile[1] === right) { chain.push([tile[1], tile[0]]); myDominoHand.splice(idx, 1); }
-        else {
-          document.getElementById("dominoTurnInfo").textContent = `هذه القطعة لا تطابق الطرفين (${left} أو ${right})`;
+        const inv = {
+          id: Date.now(),
+          from: me,
+          to: opp1,
+          game,
+          mode,
+          teamA: mode === "2v2" ? [me, partner] : [me],
+          teamB: mode === "2v2" ? [opp1, opp2] : [opp1],
+          status: "pending"
+        };
+        currentInvite = inv;
+        await cloudPut("game_invite", inv);
+        document.getElementById("inviteSendStatus").textContent = `تم إرسال الدعوة إلى (${opp1}) — بانتظار القبول...`;
+      });
+
+      function handleInviteUI(inv) {
+        const bar = document.getElementById("inviteBar");
+        if (!inv || inv.status !== "pending" || inv.from === me) {
+          bar.classList.remove("show");
+          if (inv && inv.status === "accepted" && inv.from === me && !activeMatch.accepted) {
+            activateMatchFromInvite(inv);
+          }
           return;
         }
-
-        playTone(460, 0.08);
-        const allPlayers = [...matchConfig.teamA, ...matchConfig.teamB];
-        const nextIdx = (allPlayers.indexOf(me) + 1) % allPlayers.length;
-        dominoData.turn = allPlayers[nextIdx] || matchConfig.teamB[0];
-        await dbPut("domino_pro", dominoData);
-        renderDominoPro();
-
-        if (dominoData.turn.includes("الكمبيوتر") && dominoData.stock.length) {
-          setTimeout(async () => {
-            const l = dominoData.chain[0][0];
-            const r = dominoData.chain[dominoData.chain.length - 1][1];
-            const botTile = dominoData.stock.pop();
-            if (botTile[0] === r) dominoData.chain.push(botTile);
-            else if (botTile[1] === r) dominoData.chain.push([botTile[1], botTile[0]]);
-            else if (botTile[1] === l) dominoData.chain.unshift(botTile);
-            else if (botTile[0] === l) dominoData.chain.unshift([botTile[1], botTile[0]]);
-            dominoData.turn = me;
-            playTone(390, 0.08);
-            await dbPut("domino_pro", dominoData);
-            renderDominoPro();
-          }, 650);
+        if (inv.to === me || inv.teamB.includes(me)) {
+          const gameTitle = inv.game === "pool" ? "8-Ball Pool" : "Ludo King";
+          document.getElementById("inviteText").textContent = `دعوة من ${inv.from} للعب ${gameTitle} (${inv.mode})`;
+          bar.classList.add("show");
         }
       }
 
-      document.getElementById("dominoDrawBtn").addEventListener("click", async () => {
-        if (!dominoData.stock || !dominoData.stock.length) return;
-        myDominoHand.push(dominoData.stock.pop());
-        playTone(500, 0.07);
-        await dbPut("domino_pro", dominoData);
-        renderDominoPro();
+      document.getElementById("acceptInviteBtn").addEventListener("click", async () => {
+        if (!currentInvite) return;
+        currentInvite.status = "accepted";
+        await cloudPut("game_invite", currentInvite);
+        document.getElementById("inviteBar").classList.remove("show");
+        activateMatchFromInvite(currentInvite);
+        switchMainView("gamesView");
       });
 
-      // 2. SHESH BESH PRO ENGINE
-      let sheshData = { d1: 6, d2: 6, scoreA: 0, scoreB: 0, turnTeam: "A", call: "شيش بيش!", label: "" };
-
-      function renderBackgammonBoard() {
-        const grid = document.getElementById("bgBoardGrid");
-        const leftCols = [2, 0, 0, 5, 0, 3];
-        const rightCols = [5, 0, 3, 0, 0, 2];
-        const buildHalf = (arr) => arr.map((cnt, i) => {
-          let ch = "";
-          for (let k = 0; k < cnt; k++) ch += `<div class="checker ${i % 2 === 0 ? "p1" : "p2"}"></div>`;
-          return `<div class="bg-point">${ch}</div>`;
-        }).join("");
-        grid.innerHTML = `<div class="bg-half">${buildHalf(leftCols)}</div><div style="background:#2b1206;border-radius:4px;"></div><div class="bg-half">${buildHalf(rightCols)}</div>`;
-      }
-
-      function renderDice3D(d1, d2) {
-        const b1 = document.getElementById("dieBox1");
-        const b2 = document.getElementById("dieBox2");
-        b1.classList.add("spin");
-        b2.classList.add("spin");
-        setTimeout(() => { b1.classList.remove("spin"); b2.classList.remove("spin"); }, 350);
-        b1.innerHTML = createPipFaceHTML(d1, true);
-        b2.innerHTML = createPipFaceHTML(d2, true);
-      }
-
-      async function startSheshMatch() {
-        const vs = `${matchConfig.teamA.join(" و ")} 🆚 ${matchConfig.teamB.join(" و ")}`;
-        sheshData = { d1: 6, d2: 6, scoreA: 0, scoreB: 0, turnTeam: "A", call: "شيش بيش! ابدأ الرمي", label: vs };
-        await dbPut("shesh_pro", sheshData);
-        updateSheshScreen();
-      }
-
-      function updateSheshScreen() {
-        document.getElementById("sheshMatchTitle").textContent = sheshData.label || "طاولة شيش بيش";
-        document.getElementById("sheshTeamALabel").textContent = matchConfig.teamA.join(" و ");
-        document.getElementById("sheshTeamBLabel").textContent = matchConfig.teamB.join(" و ");
-        document.getElementById("sheshScoreA").textContent = sheshData.scoreA;
-        document.getElementById("sheshScoreB").textContent = sheshData.scoreB;
-        document.getElementById("sheshCallText").textContent = sheshData.call;
-        document.getElementById("sheshTurnInfo").textContent = sheshData.turnTeam === "A"
-          ? `دور فريق: ${matchConfig.teamA.join(" و ")}`
-          : `دور فريق: ${matchConfig.teamB.join(" و ")}`;
-        renderDice3D(sheshData.d1, sheshData.d2);
-      }
-
-      const traditionalCalls = {
-        "6-6": "شيش بيش! (6 - 6) 🔥",
-        "5-5": "دبش! (5 - 5)",
-        "4-4": "دورجي! (4 - 4)",
-        "3-3": "دوسة! (3 - 3)",
-        "2-2": "دوبارة! (2 - 2)",
-        "1-1": "هاب يك! (1 - 1)",
-        "6-5": "شيش بش! (6 - 5)"
-      };
-
-      document.getElementById("rollSheshBtn").addEventListener("click", async () => {
-        const d1 = Math.floor(Math.random() * 6) + 1;
-        const d2 = Math.floor(Math.random() * 6) + 1;
-        const hi = Math.max(d1, d2), lo = Math.min(d1, d2);
-        const bonus = (d1 === d2) ? (d1 * 4) : (d1 + d2);
-        if (sheshData.turnTeam === "A") {
-          sheshData.scoreA += bonus;
-          sheshData.turnTeam = "B";
-        } else {
-          sheshData.scoreB += bonus;
-          sheshData.turnTeam = "A";
-        }
-        sheshData.d1 = d1;
-        sheshData.d2 = d2;
-        sheshData.call = (traditionalCalls[`${hi}-${lo}`] || `${hi} و ${lo}`) + ` (+${bonus} نقطة)`;
-        playTone(420, 0.12);
-        updateSheshScreen();
-        await dbPut("shesh_pro", sheshData);
+      document.getElementById("declineInviteBtn").addEventListener("click", async () => {
+        if (!currentInvite) return;
+        currentInvite.status = "declined";
+        await cloudPut("game_invite", currentInvite);
+        document.getElementById("inviteBar").classList.remove("show");
       });
 
-      // 3. REALISTIC 8-BALL POOL ENGINE
-      const canvas = document.getElementById("proPoolCanvas");
-      const ctx = canvas.getContext("2d");
-      let poolBalls = [];
-      let poolTurnTeam = "A";
-      let poolScoreA = 0, poolScoreB = 0;
-      let isAiming = false;
-      let aimPoint = { x: 0, y: 0 };
+      function activateMatchFromInvite(inv) {
+        activeMatch = {
+          game: inv.game,
+          mode: inv.mode,
+          playersA: inv.teamA,
+          playersB: inv.teamB,
+          accepted: true
+        };
+        selectGameArena(inv.game);
+        resetCurrentGame();
+        updateMatchBanner();
+      }
 
-      const poolPockets = [
+      function updateMatchBanner() {
+        const pA = (activeMatch.playersA.length ? activeMatch.playersA : [me]).join(" و ");
+        const pB = (activeMatch.playersB.length ? activeMatch.playersB : ["المنافس"]).join(" و ");
+        document.getElementById("matchPlayersLabel").textContent = `${pA} 🆚 ${pB} (${activeMatch.mode})`;
+      }
+
+      // تبديل بين 8-Ball Pool و Ludo King
+      const poolArena = document.getElementById("poolArena");
+      const ludoArena = document.getElementById("ludoArena");
+
+      function selectGameArena(game) {
+        activeMatch.game = game;
+        const isPool = game === "pool";
+        document.getElementById("pickPoolGameBtn").classList.toggle("active", isPool);
+        document.getElementById("pickLudoGameBtn").classList.toggle("active", !isPool);
+        poolArena.style.display = isPool ? "block" : "none";
+        ludoArena.style.display = isPool ? "none" : "block";
+        document.getElementById("matchRuleHint").textContent = isPool
+          ? "قواعد 8-Ball: أدخل مجموعتك (1-7 أو 9-15) ثم الكرة 8 دون خطأ (Scratch)"
+          : "قواعد Ludo King: أخرج حجرك بالرقم 6، احذر من الأسر، وادخل النهاية بدقة";
+        if (isPool) drawPool8();
+        else renderLudoBoard();
+      }
+
+      document.getElementById("pickPoolGameBtn").addEventListener("click", () => selectGameArena("pool"));
+      document.getElementById("pickLudoGameBtn").addEventListener("click", () => selectGameArena("ludo"));
+      document.getElementById("openInviteModalBtn").addEventListener("click", () => switchMainView("invitesView"));
+
+      function resetCurrentGame() {
+        if (activeMatch.game === "pool") initPool8Rack();
+        else initLudoGame();
+      }
+      document.getElementById("resetActiveGameBtn").addEventListener("click", resetCurrentGame);
+
+      // ============================================================
+      // 1. لعبة 8-BALL POOL بقواعد البلياردو الرسمية
+      // ============================================================
+      const poolCanvas = document.getElementById("pool8Canvas");
+      const pctx = poolCanvas.getContext("2d");
+      let pBalls = [];
+      let pTurn = 0; // 0 = فريق A، 1 = فريق B
+      let pGroup = [null, null]; // 'solid' (1-7) أو 'stripe' (9-15)
+      let pOpenTable = true;
+      let pBallInHand = false;
+      let pAiming = false;
+      let pAimPos = { x: 0, y: 0 };
+
+      const pPockets = [
         { x: 16, y: 16 }, { x: 344, y: 16 },
         { x: 14, y: 240 }, { x: 346, y: 240 },
         { x: 16, y: 464 }, { x: 344, y: 464 }
       ];
 
-      function startPoolMatch() {
-        document.getElementById("poolMatchTitle").textContent = `${matchConfig.teamA.join(" و ")} 🆚 ${matchConfig.teamB.join(" و ")}`;
-        poolTurnTeam = "A";
-        poolScoreA = 0;
-        poolScoreB = 0;
-        resetPoolBalls();
-      }
+      function initPool8Rack() {
+        pTurn = 0;
+        pGroup = [null, null];
+        pOpenTable = true;
+        pBallInHand = false;
+        pBalls = [{ x: 180, y: 380, vx: 0, vy: 0, r: 11.5, num: 0, kind: "cue", color: "#ffffff", pocketed: false }];
 
-      function resetPoolBalls() {
-        const colors = ["#facc15", "#2563eb", "#dc2626", "#7c3aed", "#ea580c", "#16a34a", "#991b1b", "#111111", "#eab308", "#1d4ed8"];
-        poolBalls = [{ x: 180, y: 370, vx: 0, vy: 0, r: 12, color: "#ffffff", num: 0, cue: true }];
-        let idx = 0;
-        for (let row = 0; row < 4; row++) {
+        const rackOrder = [1, 9, 2, 10, 8, 3, 11, 4, 12, 5, 13, 6, 14, 7, 15];
+        const palette = {
+          1: "#facc15", 2: "#2563eb", 3: "#dc2626", 4: "#7c3aed", 5: "#ea580c", 6: "#16a34a", 7: "#991b1b",
+          8: "#111111",
+          9: "#facc15", 10: "#2563eb", 11: "#dc2626", 12: "#7c3aed", 13: "#ea580c", 14: "#16a34a", 15: "#991b1b"
+        };
+
+        let k = 0;
+        for (let row = 0; row < 5; row++) {
           for (let col = 0; col <= row; col++) {
-            poolBalls.push({
-              x: 180 + (col - row / 2) * 25,
-              y: 145 - row * 22,
-              vx: 0, vy: 0, r: 12,
-              color: colors[idx % colors.length],
-              num: idx + 1,
-              cue: false
+            const num = rackOrder[k++];
+            pBalls.push({
+              x: 180 + (col - row / 2) * 24,
+              y: 145 - row * 21,
+              vx: 0, vy: 0, r: 11.5,
+              num,
+              kind: num === 8 ? "eight" : (num <= 7 ? "solid" : "stripe"),
+              color: palette[num],
+              pocketed: false
             });
-            idx++;
           }
         }
-        updatePoolHud();
-        renderPoolTable();
+        updatePoolStatusText("ضربة البداية: الطاولة مفتوحة");
+        drawPool8();
       }
 
-      function updatePoolHud() {
-        const activeTeam = poolTurnTeam === "A" ? matchConfig.teamA.join(" و ") : matchConfig.teamB.join(" و ");
-        document.getElementById("poolTurnInfo").textContent = `دور: ${activeTeam} | النتيجة: ${poolScoreA} - ${poolScoreB}`;
+      function updatePoolStatusText(extraNote) {
+        const teamName = pTurn === 0 ? (activeMatch.playersA[0] || me) : (activeMatch.playersB[0] || "المنافس");
+        const grpLabel = pGroup[pTurn] === "solid" ? "صلبة (1-7)" : (pGroup[pTurn] === "stripe" ? "مخططة (9-15)" : "مفتوحة");
+        document.getElementById("matchRuleHint").textContent = `دور ${teamName} • مجموعتك: ${grpLabel}${pBallInHand ? " • كرة باليد (حرّك البيضاء)" : ""} ${extraNote ? "• " + extraNote : ""}`;
       }
 
-      function renderPoolTable() {
-        const grad = ctx.createRadialGradient(180, 240, 30, 180, 240, 280);
-        grad.addColorStop(0, "#15803d");
-        grad.addColorStop(1, "#064e3b");
-        ctx.fillStyle = grad;
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
+      function drawPool8() {
+        const g = pctx.createRadialGradient(180, 240, 25, 180, 240, 280);
+        g.addColorStop(0, "#15803d");
+        g.addColorStop(1, "#064e3b");
+        pctx.fillStyle = g;
+        pctx.fillRect(0, 0, poolCanvas.width, poolCanvas.height);
 
-        ctx.strokeStyle = "rgba(255,255,255,0.16)";
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.moveTo(0, 370);
-        ctx.lineTo(canvas.width, 370);
-        ctx.stroke();
-
-        poolPockets.forEach(p => {
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, 19, 0, Math.PI * 2);
-          ctx.fillStyle = "#0a0a0a";
-          ctx.fill();
-          ctx.strokeStyle = "#92400e";
-          ctx.lineWidth = 3;
-          ctx.stroke();
+        // الحفر
+        pPockets.forEach(p => {
+          pctx.beginPath();
+          pctx.arc(p.x, p.y, 18.5, 0, Math.PI * 2);
+          pctx.fillStyle = "#090909";
+          pctx.fill();
+          pctx.strokeStyle = "#92400e";
+          pctx.lineWidth = 3;
+          pctx.stroke();
         });
 
-        const cue = poolBalls.find(b => b.cue);
-        if (isAiming && cue) {
-          const dx = cue.x - aimPoint.x;
-          const dy = cue.y - aimPoint.y;
+        const cue = pBalls.find(b => b.kind === "cue");
+        if (pAiming && cue && !cue.pocketed && !pBallInHand) {
+          const dx = cue.x - pAimPos.x;
+          const dy = cue.y - pAimPos.y;
           const len = Math.hypot(dx, dy);
           if (len > 4) {
             const nx = dx / len, ny = dy / len;
-            ctx.setLineDash([6, 6]);
-            ctx.beginPath();
-            ctx.moveTo(cue.x, cue.y);
-            ctx.lineTo(cue.x + nx * 210, cue.y + ny * 210);
-            ctx.strokeStyle = "rgba(255,255,255,0.75)";
-            ctx.lineWidth = 2;
-            ctx.stroke();
-            ctx.setLineDash([]);
+            pctx.setLineDash([5, 5]);
+            pctx.beginPath();
+            pctx.moveTo(cue.x, cue.y);
+            pctx.lineTo(cue.x + nx * 200, cue.y + ny * 200);
+            pctx.strokeStyle = "rgba(255,255,255,0.75)";
+            pctx.lineWidth = 2;
+            pctx.stroke();
+            pctx.setLineDash([]);
 
-            const pull = Math.min(len, 110);
-            ctx.beginPath();
-            ctx.moveTo(cue.x - nx * (18 + pull * 0.4), cue.y - ny * (18 + pull * 0.4));
-            ctx.lineTo(cue.x - nx * (170 + pull * 0.4), cue.y - ny * (170 + pull * 0.4));
-            ctx.strokeStyle = "#d97706";
-            ctx.lineWidth = 6;
-            ctx.lineCap = "round";
-            ctx.stroke();
+            const pull = Math.min(len, 105);
+            pctx.beginPath();
+            pctx.moveTo(cue.x - nx * (18 + pull * 0.35), cue.y - ny * (18 + pull * 0.35));
+            pctx.lineTo(cue.x - nx * (160 + pull * 0.35), cue.y - ny * (160 + pull * 0.35));
+            pctx.strokeStyle = "#d97706";
+            pctx.lineWidth = 6;
+            pctx.lineCap = "round";
+            pctx.stroke();
           }
         }
 
-        poolBalls.forEach(b => {
-          ctx.beginPath();
-          ctx.arc(b.x + 2, b.y + 3, b.r, 0, Math.PI * 2);
-          ctx.fillStyle = "rgba(0,0,0,0.35)";
-          ctx.fill();
+        pBalls.forEach(b => {
+          if (b.pocketed) return;
+          pctx.beginPath();
+          pctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+          pctx.fillStyle = b.kind === "stripe" ? "#ffffff" : b.color;
+          pctx.fill();
 
-          ctx.beginPath();
-          ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
-          ctx.fillStyle = b.color;
-          ctx.fill();
+          if (b.kind === "stripe") {
+            pctx.save();
+            pctx.beginPath();
+            pctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+            pctx.clip();
+            pctx.fillStyle = b.color;
+            pctx.fillRect(b.x - b.r, b.y - 5.5, b.r * 2, 11);
+            pctx.restore();
+          }
 
-          ctx.beginPath();
-          ctx.arc(b.x - 4, b.y - 4, 3.5, 0, Math.PI * 2);
-          ctx.fillStyle = "rgba(255,255,255,0.6)";
-          ctx.fill();
-
-          if (!b.cue) {
-            ctx.beginPath();
-            ctx.arc(b.x, b.y, 5.5, 0, Math.PI * 2);
-            ctx.fillStyle = "#fff";
-            ctx.fill();
-            ctx.fillStyle = "#111";
-            ctx.font = "bold 8px sans-serif";
-            ctx.textAlign = "center";
-            ctx.textBaseline = "middle";
-            ctx.fillText(b.num, b.x, b.y + 0.5);
+          if (b.num > 0) {
+            pctx.beginPath();
+            pctx.arc(b.x, b.y, 5.5, 0, Math.PI * 2);
+            pctx.fillStyle = "#fff";
+            pctx.fill();
+            pctx.fillStyle = "#111";
+            pctx.font = "bold 8px sans-serif";
+            pctx.textAlign = "center";
+            pctx.textBaseline = "middle";
+            pctx.fillText(b.num, b.x, b.y + 0.5);
           }
         });
       }
 
-      function animatePool() {
-        let moving = false;
-        let pocketedThisTurn = 0;
+      let shotSunk = [];
+      let shotFoul = false;
 
-        for (let i = 0; i < poolBalls.length; i++) {
-          const b = poolBalls[i];
+      function stepPool8() {
+        let anyMoving = false;
+        for (let i = 0; i < pBalls.length; i++) {
+          const b = pBalls[i];
+          if (b.pocketed) continue;
           b.x += b.vx;
           b.y += b.vy;
           b.vx *= 0.986;
           b.vy *= 0.986;
           if (Math.hypot(b.vx, b.vy) < 0.08) { b.vx = 0; b.vy = 0; }
-          else moving = true;
+          else anyMoving = true;
 
           if (b.x - b.r < 12) { b.x = 12 + b.r; b.vx *= -0.9; }
-          if (b.x + b.r > canvas.width - 12) { b.x = canvas.width - 12 - b.r; b.vx *= -0.9; }
+          if (b.x + b.r > poolCanvas.width - 12) { b.x = poolCanvas.width - 12 - b.r; b.vx *= -0.9; }
           if (b.y - b.r < 12) { b.y = 12 + b.r; b.vy *= -0.9; }
-          if (b.y + b.r > canvas.height - 12) { b.y = canvas.height - 12 - b.r; b.vy *= -0.9; }
+          if (b.y + b.r > poolCanvas.height - 12) { b.y = poolCanvas.height - 12 - b.r; b.vy *= -0.9; }
         }
 
-        for (let i = 0; i < poolBalls.length; i++) {
-          for (let j = i + 1; j < poolBalls.length; j++) {
-            const a = poolBalls[i], b = poolBalls[j];
+        for (let i = 0; i < pBalls.length; i++) {
+          for (let j = i + 1; j < pBalls.length; j++) {
+            const a = pBalls[i], b = pBalls[j];
+            if (a.pocketed || b.pocketed) continue;
             const dx = b.x - a.x, dy = b.y - a.y;
             const d = Math.hypot(dx, dy);
             if (d > 0 && d < a.r + b.r) {
@@ -1581,117 +1126,312 @@
           }
         }
 
-        poolBalls = poolBalls.filter(b => {
-          const sunk = poolPockets.some(p => Math.hypot(b.x - p.x, b.y - p.y) < 19);
-          if (sunk) {
-            if (b.cue) {
-              b.x = 180; b.y = 370; b.vx = 0; b.vy = 0;
-              return true;
-            }
-            pocketedThisTurn++;
-            playTone(680, 0.12);
-            return false;
+        for (const b of pBalls) {
+          if (b.pocketed) continue;
+          const hitPocket = pPockets.some(p => Math.hypot(b.x - p.x, b.y - p.y) < 18.5);
+          if (hitPocket) {
+            b.pocketed = true;
+            b.vx = 0; b.vy = 0;
+            shotSunk.push(b);
+            if (b.kind === "cue") shotFoul = true;
           }
-          return true;
-        });
-
-        if (pocketedThisTurn > 0) {
-          if (poolTurnTeam === "A") poolScoreA += pocketedThisTurn;
-          else poolScoreB += pocketedThisTurn;
-          updatePoolHud();
         }
 
-        renderPoolTable();
-        if (moving) {
-          requestAnimationFrame(animatePool);
-        } else if (pocketedThisTurn === 0) {
-          poolTurnTeam = poolTurnTeam === "A" ? "B" : "A";
-          updatePoolHud();
+        drawPool8();
+        if (anyMoving) {
+          requestAnimationFrame(stepPool8);
+        } else {
+          evaluatePoolTurn();
         }
       }
 
-      function canvasCoords(e) {
-        const r = canvas.getBoundingClientRect();
+      function remainingCountFor(turnIdx, kind) {
+        return pBalls.filter(b => !b.pocketed && b.kind === kind).length;
+      }
+
+      function evaluatePoolTurn() {
+        const sunkEight = shotSunk.some(b => b.kind === "eight");
+        const myKind = pGroup[pTurn];
+
+        // قاعدة الكرة 8: فوز أو خسارة فورية
+        if (sunkEight) {
+          const clearedMine = myKind && remainingCountFor(pTurn, myKind) === 0;
+          if (clearedMine && !shotFoul) {
+            updatePoolStatusText("🏆 فوز مستحق بإدخال الكرة 8!");
+            return;
+          } else {
+            updatePoolStatusText("❌ خسارة بقانون الكرة 8 (إدخال مبكر أو خطأ)");
+            pTurn = 1 - pTurn;
+            initPool8Rack();
+            return;
+          }
+        }
+
+        // تحديد المجموعات إذا كانت الطاولة مفتوحة
+        const legalObjectSunk = shotSunk.find(b => b.kind === "solid" || b.kind === "stripe");
+        if (pOpenTable && legalObjectSunk && !shotFoul) {
+          pGroup[pTurn] = legalObjectSunk.kind;
+          pGroup[1 - pTurn] = legalObjectSunk.kind === "solid" ? "stripe" : "solid";
+          pOpenTable = false;
+        }
+
+        // معالجة خطأ الكرة البيضاء (Scratch)
+        const cue = pBalls.find(b => b.kind === "cue");
+        if (shotFoul) {
+          cue.pocketed = false;
+          cue.x = 180; cue.y = 380; cue.vx = 0; cue.vy = 0;
+          pTurn = 1 - pTurn;
+          pBallInHand = true;
+          updatePoolStatusText("خطأ (Scratch) — كرة باليد للمنافس");
+          drawPool8();
+          return;
+        }
+
+        const sankOwnBall = myKind && shotSunk.some(b => b.kind === myKind);
+        if ((pOpenTable && legalObjectSunk) || sankOwnBall) {
+          updatePoolStatusText("إدخال صحيح! استمر في اللعب");
+        } else {
+          pTurn = 1 - pTurn;
+          updatePoolStatusText("انتقل الدور للمنافس");
+        }
+      }
+
+      function poolCoords(e) {
+        const r = poolCanvas.getBoundingClientRect();
         const cx = e.touches ? e.touches[0].clientX : e.clientX;
         const cy = e.touches ? e.touches[0].clientY : e.clientY;
-        return {
-          x: (cx - r.left) * (canvas.width / r.width),
-          y: (cy - r.top) * (canvas.height / r.height)
-        };
+        return { x: (cx - r.left) * (poolCanvas.width / r.width), y: (cy - r.top) * (poolCanvas.height / r.height) };
       }
 
-      canvas.addEventListener("mousedown", (e) => {
-        const p = canvasCoords(e);
-        const cue = poolBalls.find(b => b.cue);
-        if (cue && Math.hypot(p.x - cue.x, p.y - cue.y) < 38) { isAiming = true; aimPoint = p; renderPoolTable(); }
-      });
-      canvas.addEventListener("mousemove", (e) => { if (isAiming) { aimPoint = canvasCoords(e); renderPoolTable(); } });
-      window.addEventListener("mouseup", () => {
-        if (!isAiming) return;
-        isAiming = false;
-        const cue = poolBalls.find(b => b.cue);
-        if (cue) {
-          cue.vx = Math.max(-17, Math.min(17, (cue.x - aimPoint.x) * 0.16));
-          cue.vy = Math.max(-17, Math.min(17, (cue.y - aimPoint.y) * 0.16));
-          playTone(300, 0.08);
-          requestAnimationFrame(animatePool);
+      poolCanvas.addEventListener("pointerdown", (e) => {
+        const pt = poolCoords(e);
+        const cue = pBalls.find(b => b.kind === "cue");
+        if (!cue) return;
+        if (pBallInHand) {
+          cue.pocketed = false;
+          cue.x = Math.max(25, Math.min(poolCanvas.width - 25, pt.x));
+          cue.y = Math.max(25, Math.min(poolCanvas.height - 25, pt.y));
+          pBallInHand = false;
+          updatePoolStatusText("تم وضع الكرة البيضاء");
+          drawPool8();
+          return;
+        }
+        if (Math.hypot(pt.x - cue.x, pt.y - cue.y) < 38) {
+          pAiming = true;
+          pAimPos = pt;
+          drawPool8();
         }
       });
 
-      canvas.addEventListener("touchstart", (e) => {
-        const p = canvasCoords(e);
-        const cue = poolBalls.find(b => b.cue);
-        if (cue && Math.hypot(p.x - cue.x, p.y - cue.y) < 42) { isAiming = true; aimPoint = p; renderPoolTable(); }
-      }, { passive: true });
-      canvas.addEventListener("touchmove", (e) => { if (isAiming) { e.preventDefault(); aimPoint = canvasCoords(e); renderPoolTable(); } }, { passive: false });
-      window.addEventListener("touchend", () => {
-        if (!isAiming) return;
-        isAiming = false;
-        const cue = poolBalls.find(b => b.cue);
+      poolCanvas.addEventListener("pointermove", (e) => {
+        if (!pAiming) return;
+        pAimPos = poolCoords(e);
+        drawPool8();
+      });
+
+      window.addEventListener("pointerup", () => {
+        if (!pAiming) return;
+        pAiming = false;
+        const cue = pBalls.find(b => b.kind === "cue");
         if (cue) {
-          cue.vx = Math.max(-17, Math.min(17, (cue.x - aimPoint.x) * 0.16));
-          cue.vy = Math.max(-17, Math.min(17, (cue.y - aimPoint.y) * 0.16));
-          playTone(300, 0.08);
-          requestAnimationFrame(animatePool);
+          shotSunk = [];
+          shotFoul = false;
+          cue.vx = Math.max(-17, Math.min(17, (cue.x - pAimPos.x) * 0.16));
+          cue.vy = Math.max(-17, Math.min(17, (cue.y - pAimPos.y) * 0.16));
+          requestAnimationFrame(stepPool8);
         }
       });
 
-      document.getElementById("poolResetBtn").addEventListener("click", resetPoolBalls);
+      // ============================================================
+      // 2. لعبة LUDO KING بقواعد اللودو والزهر
+      // ============================================================
+      // مسار 52 خانة حول اللوحة (صف، عمود)
+      const ludoTrack = [
+        [6,1],[6,2],[6,3],[6,4],[6,5],[5,6],[4,6],[3,6],[2,6],[1,6],[0,6],[0,7],[0,8],
+        [1,8],[2,8],[3,8],[4,8],[5,8],[6,9],[6,10],[6,11],[6,12],[6,13],[6,14],[7,14],[8,14],
+        [8,13],[8,12],[8,11],[8,10],[8,9],[9,8],[10,8],[11,8],[12,8],[13,8],[14,8],[14,7],[14,6],
+        [13,6],[12,6],[11,6],[10,6],[9,6],[8,5],[8,4],[8,3],[8,2],[8,1],[8,0],[7,0],[6,0]
+      ];
+      const safeTrackIndices = new Set([0, 8, 13, 21, 26, 34, 39, 47]);
+      const homeStartIdx = [0, 13, 26, 39];
+      const ludoColors = ["red", "green", "yellow", "blue"];
+      const homeBases = [
+        [[1,1],[1,4],[4,1],[4,4]],
+        [[1,10],[1,13],[4,10],[4,13]],
+        [[10,10],[10,13],[13,10],[13,13]],
+        [[10,1],[10,4],[13,1],[13,4]]
+      ];
+      const homeStretch = [
+        [[7,1],[7,2],[7,3],[7,4],[7,5]],
+        [[1,7],[2,7],[3,7],[4,7],[5,7]],
+        [[7,13],[7,12],[7,11],[7,10],[7,9]],
+        [[13,7],[12,7],[11,7],[10,7],[9,7]]
+      ];
 
-      // Periodic Online Sync
-      async function syncAll() {
-        const c = await dbGet("chat");
-        if (Array.isArray(c)) { chatMessages = c; renderChat(); }
+      // progress: -1 = في القاعدة، 0..50 = على المسار، 51..55 = الممر الآمن، 56 = النهاية
+      let ludoTokens = [];
+      let ludoTurn = 0;
+      let ludoDice = 6;
+      let ludoRolled = false;
+
+      function initLudoGame() {
+        ludoTurn = 0;
+        ludoDice = 6;
+        ludoRolled = false;
+        ludoTokens = [];
+        for (let p = 0; p < 4; p++) {
+          for (let t = 0; t < 4; t++) {
+            ludoTokens.push({ player: p, idx: t, step: -1 });
+          }
+        }
+        renderLudoBoard();
+      }
+
+      function getTokenCoord(tok) {
+        if (tok.step === -1) return homeBases[tok.player][tok.idx];
+        if (tok.step >= 0 && tok.step <= 50) {
+          const trackPos = (homeStartIdx[tok.player] + tok.step) % 52;
+          return ludoTrack[trackPos];
+        }
+        if (tok.step >= 51 && tok.step <= 55) {
+          return homeStretch[tok.player][tok.step - 51];
+        }
+        return [7, 7];
+      }
+
+      function isSafeStep(tok) {
+        if (tok.step < 0 || tok.step > 50) return true;
+        const trackPos = (homeStartIdx[tok.player] + tok.step) % 52;
+        return safeTrackIndices.has(trackPos);
+      }
+
+      function renderLudoBoard() {
+        const grid = document.getElementById("ludoBoardGrid");
+        grid.innerHTML = "";
+        const cells = [];
+
+        for (let r = 0; r < 15; r++) {
+          for (let c = 0; c < 15; c++) {
+            const cell = document.createElement("div");
+            cell.className = "ludo-cell";
+            if (r < 6 && c < 6) cell.classList.add("c-red");
+            else if (r < 6 && c > 8) cell.classList.add("c-green");
+            else if (r > 8 && c > 8) cell.classList.add("c-yellow");
+            else if (r > 8 && c < 6) cell.classList.add("c-blue");
+            else if (r >= 6 && r <= 8 && c >= 6 && c <= 8) {
+              cell.style.background = "#111827";
+              cell.style.color = "#fff";
+            } else {
+              if (r === 7 && c >= 1 && c <= 5) cell.classList.add("c-red");
+              if (c === 7 && r >= 1 && r <= 5) cell.classList.add("c-green");
+              if (r === 7 && c >= 9 && c <= 13) cell.classList.add("c-yellow");
+              if (c === 7 && r >= 9 && r <= 13) cell.classList.add("c-blue");
+            }
+
+            const tIdx = ludoTrack.findIndex(pt => pt[0] === r && pt[1] === c);
+            if (tIdx !== -1 && safeTrackIndices.has(tIdx)) cell.classList.add("c-safe");
+
+            grid.appendChild(cell);
+            cells.push(cell);
+          }
+        }
+
+        ludoTokens.forEach((tok, globalIdx) => {
+          const [r, c] = getTokenCoord(tok);
+          const cell = cells[r * 15 + c];
+          const dot = document.createElement("div");
+          dot.className = "token-dot";
+          dot.style.background = ludoColors[tok.player];
+          dot.textContent = tok.idx + 1;
+          dot.addEventListener("click", () => moveLudoToken(globalIdx));
+          cell.appendChild(dot);
+        });
+
+        document.getElementById("ludoDiceVal").textContent = ludoDice;
+        document.getElementById("ludoTurnMsg").textContent = `دور اللاعب (${ludoColors[ludoTurn].toUpperCase()}) • الزهر: ${ludoDice}`;
+      }
+
+      async function moveLudoToken(globalIdx) {
+        if (!ludoRolled) return;
+        const tok = ludoTokens[globalIdx];
+        if (!tok || tok.player !== ludoTurn) return;
+
+        // إخراج الحجر بالرقم 6 فقط
+        if (tok.step === -1) {
+          if (ludoDice !== 6) return;
+          tok.step = 0;
+        } else {
+          if (tok.step + ludoDice > 56) return; // وصول دقيق للنهاية
+          tok.step += ludoDice;
+        }
+
+        // قاعدة الأسر (Capture) في الخانات غير الآمنة
+        let captured = false;
+        if (tok.step >= 0 && tok.step <= 50 && !isSafeStep(tok)) {
+          const myCoord = getTokenCoord(tok);
+          ludoTokens.forEach(other => {
+            if (other.player !== tok.player && other.step >= 0 && other.step <= 50) {
+              const oCoord = getTokenCoord(other);
+              if (oCoord[0] === myCoord[0] && oCoord[1] === myCoord[1]) {
+                other.step = -1;
+                captured = true;
+              }
+            }
+          });
+        }
+
+        const extraTurn = (ludoDice === 6) || captured;
+        ludoRolled = false;
+        if (!extraTurn) {
+          ludoTurn = (ludoTurn + 1) % 4;
+        }
+        renderLudoBoard();
+        await cloudPut("ludo_state", { ludoTokens, ludoTurn, ludoDice });
+      }
+
+      document.getElementById("rollLudoDiceBtn").addEventListener("click", async () => {
+        if (ludoRolled) return;
+        ludoDice = Math.floor(Math.random() * 6) + 1;
+        ludoRolled = true;
+
+        const canMoveAny = ludoTokens.some(t => t.player === ludoTurn && ((t.step === -1 && ludoDice === 6) || (t.step >= 0 && t.step + ludoDice <= 56)));
+        renderLudoBoard();
+        if (!canMoveAny) {
+          setTimeout(() => {
+            ludoRolled = false;
+            ludoTurn = (ludoTurn + 1) % 4;
+            renderLudoBoard();
+          }, 700);
+        }
+        await cloudPut("ludo_state", { ludoTokens, ludoTurn, ludoDice });
+      });
+
+      // المزامنة الدورية
+      async function refreshAll() {
+        const c = await cloudGet("chat");
+        if (Array.isArray(c)) { messages = c; renderChat(); }
         else renderChat();
 
-        const st = await dbGet("stories");
+        const st = await cloudGet("stories");
         if (Array.isArray(st)) stories = st;
         renderStories();
 
-        const dom = await dbGet("domino_pro");
-        if (dom && dom.chain) {
-          dominoData = dom;
-          if (!myDominoHand.length) myDominoHand = buildDominoDeck().slice(0, 7);
-          renderDominoPro();
-        } else if (!myDominoHand.length) {
-          startDominoMatch();
-        }
+        const inv = await cloudGet("game_invite");
+        if (inv) { currentInvite = inv; handleInviteUI(inv); }
 
-        const sh = await dbGet("shesh_pro");
-        if (sh) { sheshData = sh; updateSheshScreen(); }
+        renderQuickTargets();
       }
 
       setInterval(() => {
-        if (appShell.classList.contains("active")) syncAll();
+        if (appShell.classList.contains("active")) refreshAll();
       }, 3000);
 
       function escapeHtml(s) {
         return String(s).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
       }
 
-      renderBackgammonBoard();
-      renderDice3D(6, 6);
-      resetPoolBalls();
+      initPool8Rack();
+      initLudoGame();
     })();
   </script>
 </body>
