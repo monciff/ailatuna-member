@@ -759,5 +759,69 @@
       return safe.replace(/(https?:\/\/[^\s]+)/g, `<a href="$1" target="_blank" style="color:inherit;text-decoration:underline;">$1</a>`);
     }
   </script>
+  <script>
+(function () {
+  function getHashParams() {
+    const hash = window.location.hash.replace(/^#/, "");
+    const params = new URLSearchParams(hash);
+    return {
+      family: params.get("family"),
+      code: params.get("code")
+    };
+  }
+
+  const { family, code } = getHashParams();
+  if (code) {
+    localStorage.setItem("ailatuna_family_code", code);
+    if (family) {
+      localStorage.setItem("ailatuna_family_name", family);
+    }
+    const codeInput = document.querySelector('input[type="password"], input[placeholder*="رمز"], input[id*="code"]');
+    if (codeInput && !codeInput.value) {
+      codeInput.value = code;
+    }
+  }
+
+  window.addEventListener("DOMContentLoaded", () => {
+    const inputs = Array.from(document.querySelectorAll("input"));
+    const codeInput = inputs.find((el) =>
+      (el.placeholder && el.placeholder.includes("رمز")) ||
+      (el.id && el.id.toLowerCase().includes("code")) ||
+      el.type === "password"
+    );
+
+    if (!codeInput) return;
+
+    const savedCode = localStorage.getItem("ailatuna_family_code");
+    if (savedCode && !codeInput.value) {
+      codeInput.value = savedCode;
+    }
+
+    const saveBtn = document.createElement("button");
+    saveBtn.type = "button";
+    saveBtn.textContent = "حفظ هذا الرمز على الهاتف";
+    saveBtn.style.cssText =
+      "margin-top:8px;width:100%;padding:10px;border:1px solid #e1306c;background:#fff0f5;color:#e1306c;border-radius:10px;font-weight:bold;cursor:pointer;font-size:14px;";
+
+    const msg = document.createElement("div");
+    msg.style.cssText = "margin-top:6px;font-size:12px;color:#15803d;font-weight:bold;";
+
+    codeInput.insertAdjacentElement("afterend", saveBtn);
+    saveBtn.insertAdjacentElement("afterend", msg);
+
+    saveBtn.addEventListener("click", () => {
+      const val = codeInput.value.trim();
+      if (!val) {
+        msg.style.color = "#dc2626";
+        msg.textContent = "اكتب الرمز السري أولاً ثم اضغط حفظ.";
+        return;
+      }
+      localStorage.setItem("ailatuna_family_code", val);
+      msg.style.color = "#15803d";
+      msg.textContent = "تم حفظ الرمز السري على هذا الهاتف.";
+    });
+  });
+})();
+</script>
 </body>
 </html>
