@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#e1306c" />
   <meta name="description" content="عائلتنا — دردشة، صور، ودعوات أونلاين لألعاب 8-Ball Pool وLudo King" />
   <link rel="manifest" href="manifest.json" />
-  <title>عائلتنا • Ailatuna Live Pro</title>
+  <title>عائلتنا • Ailatuna HD Smooth</title>
   <style>
     :root {
       --bg: #fafafa;
@@ -357,6 +357,8 @@
     }
     canvas#pool8Canvas {
       width: 100%;
+      height: auto;
+      aspect-ratio: 3 / 4;
       max-width: 440px;
       display: block;
       margin: 0 auto;
@@ -607,10 +609,10 @@
   <script>
     (function () {
       const FAMILY_CODE = "0670065406";
-      const ROOM = "ailatuna_v5_" + FAMILY_CODE;
-      const KEY_USER = "ailatuna_v5_user";
-      const KEY_LOGGED = "ailatuna_v5_logged";
-      const KEY_FB = "ailatuna_v5_fb";
+      const ROOM = "ailatuna_v6_" + FAMILY_CODE;
+      const KEY_USER = "ailatuna_v6_user";
+      const KEY_LOGGED = "ailatuna_v6_logged";
+      const KEY_FB = "ailatuna_v6_fb";
 
       let me = localStorage.getItem(KEY_USER) || "";
       let isLogged = localStorage.getItem(KEY_LOGGED) === "true";
@@ -623,6 +625,7 @@
       function openMainApp() {
         authScreen.classList.remove("visible");
         appShell.classList.add("active");
+        configureHiDPICanvas();
         refreshAll();
       }
 
@@ -663,11 +666,11 @@
             if (res.ok) return await res.json();
           } catch (e) {}
         }
-        return JSON.parse(localStorage.getItem("c5_" + path) || "null");
+        return JSON.parse(localStorage.getItem("c6_" + path) || "null");
       }
 
       async function cloudPut(path, data) {
-        localStorage.setItem("c5_" + path, JSON.stringify(data));
+        localStorage.setItem("c6_" + path, JSON.stringify(data));
         if (fbUrl) {
           try {
             await fetch(`${fbUrl}/${ROOM}/${path}.json`, {
@@ -695,7 +698,10 @@
       function switchMainView(viewId) {
         document.querySelectorAll(".nav-btn").forEach(b => b.classList.toggle("active", b.dataset.view === viewId));
         document.querySelectorAll(".view").forEach(v => v.classList.toggle("active", v.id === viewId));
-        if (viewId === "gamesView") drawPool8();
+        if (viewId === "gamesView") {
+          configureHiDPICanvas();
+          drawPool8();
+        }
       }
       document.querySelectorAll(".nav-btn").forEach(b => b.addEventListener("click", () => switchMainView(b.dataset.view)));
 
@@ -815,9 +821,6 @@
       document.getElementById("sendMsgBtn").addEventListener("click", () => sendChatMsg(msgInput.value, ""));
       msgInput.addEventListener("keydown", (e) => { if (e.key === "Enter") sendChatMsg(msgInput.value, ""); });
 
-      // ============================================================
-      // الدعوات ودخول المباراة التلقائي المشترك
-      // ============================================================
       let currentInvite = null;
       let enteredMatchId = null;
       let activeMatch = { matchId: null, game: "pool", mode: "1v1", playersA: [], playersB: [] };
@@ -879,7 +882,6 @@
           bar.classList.remove("show");
         }
 
-        // دخول تلقائي مشترك بمجرد قبول الدعوة
         if (inv.status === "accepted" && enteredMatchId !== inv.id) {
           enteredMatchId = inv.id;
           activeMatch = {
@@ -928,8 +930,12 @@
         document.getElementById("pickLudoGameBtn").classList.toggle("active", !isPool);
         poolArena.style.display = isPool ? "block" : "none";
         ludoArena.style.display = isPool ? "none" : "block";
-        if (isPool) drawPool8();
-        else renderLudoBoard();
+        if (isPool) {
+          configureHiDPICanvas();
+          drawPool8();
+        } else {
+          renderLudoBoard();
+        }
       }
 
       document.getElementById("pickPoolGameBtn").addEventListener("click", () => selectGameArena("pool"));
@@ -943,12 +949,28 @@
       document.getElementById("resetActiveGameBtn").addEventListener("click", resetCurrentGame);
 
       // ============================================================
-      // 1. لعبة 8-BALL POOL بقفل الدور ومزامنة الكرات أونلاين
+      // 1. لعبة 8-BALL POOL عالية الدقة وسلسة الحركة عند المنافس
       // ============================================================
+      const LOGICAL_W = 360;
+      const LOGICAL_H = 480;
       const poolCanvas = document.getElementById("pool8Canvas");
       const pctx = poolCanvas.getContext("2d");
+      let dprScale = 1;
+
+      function configureHiDPICanvas() {
+        dprScale = Math.min(window.devicePixelRatio || 1, 3);
+        poolCanvas.width = LOGICAL_W * dprScale;
+        poolCanvas.height = LOGICAL_H * dprScale;
+        pctx.setTransform(dprScale, 0, 0, dprScale, 0, 0);
+      }
+
+      window.addEventListener("resize", () => {
+        configureHiDPICanvas();
+        drawPool8();
+      });
+
       let pBalls = [];
-      let pTurnPlayer = me || "أنا"; // اسم اللاعب صاحب الدور الفعلي
+      let pTurnPlayer = me || "أنا";
       let pTurnIndex = 0;
       let pGroup = [null, null];
       let pOpenTable = true;
@@ -958,6 +980,7 @@
       let pAimPos = { x: 0, y: 0 };
       let shotSunk = [];
       let shotFoul = false;
+      let lastShotStamp = 0;
 
       const pPockets = [
         { x: 16, y: 16 }, { x: 344, y: 16 },
@@ -965,19 +988,20 @@
         { x: 16, y: 464 }, { x: 344, y: 464 }
       ];
 
-      function isMyPoolTurn() {
-        const players = getMatchRoster();
-        if (!players.length) return true;
-        return pTurnPlayer === me || players[pTurnIndex % players.length] === me;
-      }
-
       function getMatchRoster() {
         const a = activeMatch.playersA.length ? activeMatch.playersA : [me];
         const b = activeMatch.playersB.length ? activeMatch.playersB : ["المنافس"];
         return [...a, ...b];
       }
 
-      async function pushPoolSync(note) {
+      function isMyPoolTurn() {
+        const players = getMatchRoster();
+        if (!players.length) return true;
+        return pTurnPlayer === me || players[pTurnIndex % players.length] === me;
+      }
+
+      async function pushPoolSync(note, isShotEvent) {
+        if (isShotEvent) lastShotStamp = Date.now();
         await cloudPut("pool_live", {
           balls: pBalls,
           turnPlayer: pTurnPlayer,
@@ -986,8 +1010,8 @@
           openTable: pOpenTable,
           ballInHand: pBallInHand,
           animating: pIsAnimating,
-          note: note || "",
-          updatedAt: Date.now()
+          shotStamp: lastShotStamp,
+          note: note || ""
         });
       }
 
@@ -1025,13 +1049,13 @@
         }
         updatePoolStatusText("ضربة البداية: الطاولة مفتوحة");
         drawPool8();
-        if (syncNow) await pushPoolSync("بدء جولة جديدة");
+        if (syncNow) await pushPoolSync("بدء جولة جديدة", true);
       }
 
       function updatePoolStatusText(extraNote) {
         const myTurn = isMyPoolTurn();
         const badge = document.getElementById("turnLockBadge");
-        badge.textContent = pIsAnimating ? "الكرات تتحرك..." : (myTurn ? `دورك أنت (${me}) — يمكنك التسديد` : `دور ${pTurnPlayer} — بانتظار لعبه`);
+        badge.textContent = pIsAnimating ? "حركة سلسة جارية..." : (myTurn ? `دورك أنت (${me}) — يمكنك التسديد` : `دور ${pTurnPlayer} — متابعة حية`);
         badge.className = "turn-badge" + (myTurn && !pIsAnimating ? "" : " wait");
 
         const grpLabel = pGroup[pTurnIndex % 2] === "solid" ? "صلبة (1-7)" : (pGroup[pTurnIndex % 2] === "stripe" ? "مخططة (9-15)" : "مفتوحة");
@@ -1039,21 +1063,32 @@
       }
 
       function drawPool8() {
-        const g = pctx.createRadialGradient(180, 240, 25, 180, 240, 280);
+        pctx.save();
+        pctx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
+
+        const g = pctx.createRadialGradient(180, 240, 22, 180, 240, 285);
         g.addColorStop(0, "#16a34a");
+        g.addColorStop(0.65, "#15803d");
         g.addColorStop(1, "#052e16");
         pctx.fillStyle = g;
-        pctx.fillRect(0, 0, poolCanvas.width, poolCanvas.height);
+        pctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
 
-        // إطار داخلي للحدود
-        pctx.strokeStyle = "rgba(255,255,255,0.22)";
+        pctx.strokeStyle = "rgba(255,255,255,0.24)";
         pctx.lineWidth = 2;
-        pctx.strokeRect(12, 12, poolCanvas.width - 24, poolCanvas.height - 24);
+        pctx.strokeRect(12, 12, LOGICAL_W - 24, LOGICAL_H - 24);
+
+        // خط الكسر (Break Line)
+        pctx.strokeStyle = "rgba(255,255,255,0.14)";
+        pctx.lineWidth = 1.5;
+        pctx.beginPath();
+        pctx.moveTo(12, 375);
+        pctx.lineTo(LOGICAL_W - 12, 375);
+        pctx.stroke();
 
         pPockets.forEach(p => {
           pctx.beginPath();
           pctx.arc(p.x, p.y, 19, 0, Math.PI * 2);
-          pctx.fillStyle = "#090909";
+          pctx.fillStyle = "#070707";
           pctx.fill();
           pctx.strokeStyle = "#b45309";
           pctx.lineWidth = 3;
@@ -1067,11 +1102,11 @@
           const len = Math.hypot(dx, dy);
           if (len > 4) {
             const nx = dx / len, ny = dy / len;
-            pctx.setLineDash([5, 5]);
+            pctx.setLineDash([6, 5]);
             pctx.beginPath();
             pctx.moveTo(cue.x, cue.y);
-            pctx.lineTo(cue.x + nx * 210, cue.y + ny * 210);
-            pctx.strokeStyle = "rgba(255,255,255,0.8)";
+            pctx.lineTo(cue.x + nx * 220, cue.y + ny * 220);
+            pctx.strokeStyle = "rgba(255,255,255,0.85)";
             pctx.lineWidth = 2;
             pctx.stroke();
             pctx.setLineDash([]);
@@ -1079,9 +1114,9 @@
             const pull = Math.min(len, 105);
             pctx.beginPath();
             pctx.moveTo(cue.x - nx * (18 + pull * 0.35), cue.y - ny * (18 + pull * 0.35));
-            pctx.lineTo(cue.x - nx * (165 + pull * 0.35), cue.y - ny * (165 + pull * 0.35));
+            pctx.lineTo(cue.x - nx * (170 + pull * 0.35), cue.y - ny * (170 + pull * 0.35));
             pctx.strokeStyle = "#f59e0b";
-            pctx.lineWidth = 6.5;
+            pctx.lineWidth = 7;
             pctx.lineCap = "round";
             pctx.stroke();
           }
@@ -1089,13 +1124,11 @@
 
         pBalls.forEach(b => {
           if (b.pocketed) return;
-          // ظل الكرة
           pctx.beginPath();
-          pctx.arc(b.x + 2, b.y + 3, b.r, 0, Math.PI * 2);
-          pctx.fillStyle = "rgba(0,0,0,0.35)";
+          pctx.arc(b.x + 2.5, b.y + 3.5, b.r, 0, Math.PI * 2);
+          pctx.fillStyle = "rgba(0,0,0,0.38)";
           pctx.fill();
 
-          // جسم الكرة
           pctx.beginPath();
           pctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
           pctx.fillStyle = b.kind === "stripe" ? "#ffffff" : b.color;
@@ -1111,90 +1144,99 @@
             pctx.restore();
           }
 
-          // لمعة ثلاثية الأبعاد
           pctx.beginPath();
-          pctx.arc(b.x - 4, b.y - 4, 3.2, 0, Math.PI * 2);
-          pctx.fillStyle = "rgba(255,255,255,0.55)";
+          pctx.arc(b.x - 4, b.y - 4, 3.4, 0, Math.PI * 2);
+          pctx.fillStyle = "rgba(255,255,255,0.6)";
           pctx.fill();
 
           if (b.num > 0) {
             pctx.beginPath();
-            pctx.arc(b.x, b.y, 5.5, 0, Math.PI * 2);
-            pctx.fillStyle = "#fff";
+            pctx.arc(b.x, b.y, 5.6, 0, Math.PI * 2);
+            pctx.fillStyle = "#ffffff";
             pctx.fill();
-            pctx.fillStyle = "#111";
+            pctx.fillStyle = "#111111";
             pctx.font = "bold 8px sans-serif";
             pctx.textAlign = "center";
             pctx.textBaseline = "middle";
             pctx.fillText(b.num, b.x, b.y + 0.5);
           }
         });
+
+        pctx.restore();
       }
 
-      let syncTickCounter = 0;
+      let localRunnerActive = false;
 
-      function stepPool8() {
+      function runSmoothPhysicsLoop(authoritativeFinalize) {
+        if (localRunnerActive) return;
+        localRunnerActive = true;
         pIsAnimating = true;
-        let anyMoving = false;
 
-        for (let i = 0; i < pBalls.length; i++) {
-          const b = pBalls[i];
-          if (b.pocketed) continue;
-          b.x += b.vx;
-          b.y += b.vy;
-          b.vx *= 0.986;
-          b.vy *= 0.986;
-          if (Math.hypot(b.vx, b.vy) < 0.08) { b.vx = 0; b.vy = 0; }
-          else anyMoving = true;
+        function frame() {
+          let anyMoving = false;
+          for (let i = 0; i < pBalls.length; i++) {
+            const b = pBalls[i];
+            if (b.pocketed) continue;
+            b.x += b.vx;
+            b.y += b.vy;
+            b.vx *= 0.986;
+            b.vy *= 0.986;
+            if (Math.hypot(b.vx, b.vy) < 0.08) { b.vx = 0; b.vy = 0; }
+            else anyMoving = true;
 
-          if (b.x - b.r < 12) { b.x = 12 + b.r; b.vx *= -0.9; }
-          if (b.x + b.r > poolCanvas.width - 12) { b.x = poolCanvas.width - 12 - b.r; b.vx *= -0.9; }
-          if (b.y - b.r < 12) { b.y = 12 + b.r; b.vy *= -0.9; }
-          if (b.y + b.r > poolCanvas.height - 12) { b.y = poolCanvas.height - 12 - b.r; b.vy *= -0.9; }
-        }
+            if (b.x - b.r < 12) { b.x = 12 + b.r; b.vx *= -0.9; }
+            if (b.x + b.r > LOGICAL_W - 12) { b.x = LOGICAL_W - 12 - b.r; b.vx *= -0.9; }
+            if (b.y - b.r < 12) { b.y = 12 + b.r; b.vy *= -0.9; }
+            if (b.y + b.r > LOGICAL_H - 12) { b.y = LOGICAL_H - 12 - b.r; b.vy *= -0.9; }
+          }
 
-        for (let i = 0; i < pBalls.length; i++) {
-          for (let j = i + 1; j < pBalls.length; j++) {
-            const a = pBalls[i], b = pBalls[j];
-            if (a.pocketed || b.pocketed) continue;
-            const dx = b.x - a.x, dy = b.y - a.y;
-            const d = Math.hypot(dx, dy);
-            if (d > 0 && d < a.r + b.r) {
-              const nx = dx / d, ny = dy / d;
-              const ov = (a.r + b.r - d) / 2;
-              a.x -= nx * ov; a.y -= ny * ov;
-              b.x += nx * ov; b.y += ny * ov;
-              const p = a.vx * nx + a.vy * ny - b.vx * nx - b.vy * ny;
-              a.vx -= p * nx; a.vy -= p * ny;
-              b.vx += p * nx; b.vy += p * ny;
+          for (let i = 0; i < pBalls.length; i++) {
+            for (let j = i + 1; j < pBalls.length; j++) {
+              const a = pBalls[i], b = pBalls[j];
+              if (a.pocketed || b.pocketed) continue;
+              const dx = b.x - a.x, dy = b.y - a.y;
+              const d = Math.hypot(dx, dy);
+              if (d > 0 && d < a.r + b.r) {
+                const nx = dx / d, ny = dy / d;
+                const ov = (a.r + b.r - d) / 2;
+                a.x -= nx * ov; a.y -= ny * ov;
+                b.x += nx * ov; b.y += ny * ov;
+                const p = a.vx * nx + a.vy * ny - b.vx * nx - b.vy * ny;
+                a.vx -= p * nx; a.vy -= p * ny;
+                b.vx += p * nx; b.vy += p * ny;
+              }
+            }
+          }
+
+          for (const b of pBalls) {
+            if (b.pocketed) continue;
+            const hitPocket = pPockets.some(p => Math.hypot(b.x - p.x, b.y - p.y) < 19);
+            if (hitPocket) {
+              b.pocketed = true;
+              b.vx = 0; b.vy = 0;
+              if (authoritativeFinalize) {
+                shotSunk.push(b);
+                if (b.kind === "cue") shotFoul = true;
+              }
+            }
+          }
+
+          drawPool8();
+
+          if (anyMoving) {
+            requestAnimationFrame(frame);
+          } else {
+            localRunnerActive = false;
+            pIsAnimating = false;
+            if (authoritativeFinalize) {
+              finalizePoolShot();
+            } else {
+              updatePoolStatusText();
             }
           }
         }
 
-        for (const b of pBalls) {
-          if (b.pocketed) continue;
-          const hitPocket = pPockets.some(p => Math.hypot(b.x - p.x, b.y - p.y) < 19);
-          if (hitPocket) {
-            b.pocketed = true;
-            b.vx = 0; b.vy = 0;
-            shotSunk.push(b);
-            if (b.kind === "cue") shotFoul = true;
-          }
-        }
-
-        drawPool8();
-
-        syncTickCounter++;
-        if (syncTickCounter % 3 === 0) {
-          pushPoolSync("حركة الكرات جارية");
-        }
-
-        if (anyMoving) {
-          requestAnimationFrame(stepPool8);
-        } else {
-          pIsAnimating = false;
-          finalizePoolShot();
-        }
+        requestAnimationFrame(frame);
       }
 
       async function finalizePoolShot() {
@@ -1207,12 +1249,12 @@
           const clearedMine = myKind && pBalls.filter(b => !b.pocketed && b.kind === myKind).length === 0;
           if (clearedMine && !shotFoul) {
             statusMsg = `🏆 فوز ${pTurnPlayer} بإدخال الكرة 8!`;
-            await pushPoolSync(statusMsg);
+            await pushPoolSync(statusMsg, true);
             updatePoolStatusText(statusMsg);
             return;
           } else {
             statusMsg = `❌ خطأ على الكرة 8 من ${pTurnPlayer} — إعادة الطاولة`;
-            await pushPoolSync(statusMsg);
+            await pushPoolSync(statusMsg, true);
             await initPool8Rack(true);
             return;
           }
@@ -1245,29 +1287,29 @@
         }
 
         updatePoolStatusText(statusMsg);
-        await pushPoolSync(statusMsg);
+        await pushPoolSync(statusMsg, true);
       }
 
       function poolCoords(e) {
         const r = poolCanvas.getBoundingClientRect();
         const cx = e.touches ? e.touches[0].clientX : e.clientX;
         const cy = e.touches ? e.touches[0].clientY : e.clientY;
-        return { x: (cx - r.left) * (poolCanvas.width / r.width), y: (cy - r.top) * (poolCanvas.height / r.height) };
+        return { x: (cx - r.left) * (LOGICAL_W / r.width), y: (cy - r.top) * (LOGICAL_H / r.height) };
       }
 
       poolCanvas.addEventListener("pointerdown", async (e) => {
-        if (pIsAnimating || !isMyPoolTurn()) return;
+        if (pIsAnimating || localRunnerActive || !isMyPoolTurn()) return;
         const pt = poolCoords(e);
         const cue = pBalls.find(b => b.kind === "cue");
         if (!cue) return;
         if (pBallInHand) {
           cue.pocketed = false;
-          cue.x = Math.max(25, Math.min(poolCanvas.width - 25, pt.x));
-          cue.y = Math.max(25, Math.min(poolCanvas.height - 25, pt.y));
+          cue.x = Math.max(25, Math.min(LOGICAL_W - 25, pt.x));
+          cue.y = Math.max(25, Math.min(LOGICAL_H - 25, pt.y));
           pBallInHand = false;
           updatePoolStatusText("تم وضع الكرة البيضاء");
           drawPool8();
-          await pushPoolSync("وضع الكرة البيضاء");
+          await pushPoolSync("وضع الكرة البيضاء", true);
           return;
         }
         if (Math.hypot(pt.x - cue.x, pt.y - cue.y) < 38) {
@@ -1278,7 +1320,7 @@
       });
 
       poolCanvas.addEventListener("pointermove", (e) => {
-        if (!pAiming || pIsAnimating || !isMyPoolTurn()) return;
+        if (!pAiming || pIsAnimating || localRunnerActive || !isMyPoolTurn()) return;
         pAimPos = poolCoords(e);
         drawPool8();
       });
@@ -1287,19 +1329,18 @@
         if (!pAiming) return;
         pAiming = false;
         const cue = pBalls.find(b => b.kind === "cue");
-        if (cue && isMyPoolTurn() && !pIsAnimating) {
+        if (cue && isMyPoolTurn() && !pIsAnimating && !localRunnerActive) {
           shotSunk = [];
           shotFoul = false;
-          pIsAnimating = true;
           cue.vx = Math.max(-17, Math.min(17, (cue.x - pAimPos.x) * 0.16));
           cue.vy = Math.max(-17, Math.min(17, (cue.y - pAimPos.y) * 0.16));
-          await pushPoolSync("تم تسديد الكرة البيضاء");
-          requestAnimationFrame(stepPool8);
+          await pushPoolSync("تسديد الكرة البيضاء", true);
+          runSmoothPhysicsLoop(true);
         }
       });
 
       // ============================================================
-      // 2. لعبة LUDO KING بقواعد اللودو والزهر
+      // 2. لعبة LUDO KING
       // ============================================================
       const ludoTrack = [
         [6,1],[6,2],[6,3],[6,4],[6,5],[5,6],[4,6],[3,6],[2,6],[1,6],[0,6],[0,7],[0,8],
@@ -1458,7 +1499,7 @@
         await cloudPut("ludo_live", { ludoTokens, ludoTurn, ludoDice, ludoRolled });
       });
 
-      // مزامنة شاملة بين الهواتف كل ثانية
+      // مزامنة سريعة وسلسة مع استيفاء فيزيائي عند المنافس
       async function refreshAll() {
         const c = await cloudGet("chat");
         if (Array.isArray(c)) { messages = c; renderChat(); }
@@ -1471,17 +1512,26 @@
         const inv = await cloudGet("game_invite");
         if (inv) { currentInvite = inv; handleInviteUI(inv); }
 
-        if (!pIsAnimating) {
+        if (!pIsAnimating && !localRunnerActive && !pAiming) {
           const pl = await cloudGet("pool_live");
           if (pl && Array.isArray(pl.balls)) {
+            const isNewShot = pl.shotStamp && pl.shotStamp > lastShotStamp;
+            if (isNewShot) lastShotStamp = pl.shotStamp;
+
             pBalls = pl.balls;
             pTurnPlayer = pl.turnPlayer || pTurnPlayer;
             pTurnIndex = typeof pl.turnIndex === "number" ? pl.turnIndex : pTurnIndex;
             pGroup = Array.isArray(pl.group) ? pl.group : pGroup;
             pOpenTable = typeof pl.openTable === "boolean" ? pl.openTable : pOpenTable;
             pBallInHand = Boolean(pl.ballInHand);
-            updatePoolStatusText(pl.note || "");
-            drawPool8();
+
+            const hasMotion = pBalls.some(b => !b.pocketed && Math.hypot(b.vx, b.vy) > 0.12);
+            if (isNewShot && hasMotion) {
+              runSmoothPhysicsLoop(false);
+            } else {
+              updatePoolStatusText(pl.note || "");
+              drawPool8();
+            }
           }
         }
 
@@ -1499,12 +1549,13 @@
 
       setInterval(() => {
         if (appShell.classList.contains("active")) refreshAll();
-      }, 1200);
+      }, 650);
 
       function escapeHtml(s) {
         return String(s).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
       }
 
+      configureHiDPICanvas();
       initPool8Rack(false);
       initLudoGame(false);
     })();
