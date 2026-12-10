@@ -676,73 +676,14 @@
 
     let voiceStream = null;
     let firebasePollTimer = null;
+    let firebaseEventSource = null;
+    let activeMatchChannelId = '';
     let lastRemoteTs = 0;
     let lastRemotePresenceTs = 0;
     let lastRemoteChatTs = 0;
     let lastRemoteInviteTs = 0;
-
-    function showToast(message) {
-      const el = document.getElementById('toastBanner');
-      if (!el) return;
-      el.textContent = message;
-      el.classList.remove('hidden');
-      clearTimeout(el._timer);
-      el._timer = setTimeout(() => {
-        el.classList.add('hidden');
-      }, 3200);
-    }
-
-    function readJsonStorage(key, fallback) {
-      try {
-        const raw = localStorage.getItem(key);
-        return raw ? JSON.parse(raw) : fallback;
-      } catch (_) {
-        return fallback;
-      }
-    }
-
-    function writeJsonStorage(key, val) {
-      try {
-        localStorage.setItem(key, JSON.stringify(val));
-      } catch (_) {}
-    }
-
-    function getInitials(name) {
-      const clean = (name || 'M').trim();
-      return clean ? clean.slice(0, 2).toUpperCase() : 'M';
-    }
-
-    function renderAvatarInto(containerEl, name, avatarUrl) {
-      if (!containerEl) return;
-      containerEl.innerHTML = '';
-      if (avatarUrl) {
-        const img = document.createElement('img');
-        img.src = avatarUrl;
-        img.alt = name || 'صورة الملف';
-        img.className = 'w-full h-full object-cover';
-        img.addEventListener('error', () => {
-          img.remove();
-          containerEl.textContent = getInitials(name);
-        });
-        containerEl.appendChild(img);
-      } else {
-        containerEl.textContent = getInitials(name);
-      }
-    }
-
-    function persistSessionAndFirebaseLink() {
-      appState.firebaseUrl = EMBEDDED_FIREBASE_URL;
-      appState.firebaseRoom = EMBEDDED_FIREBASE_ROOM;
-      writeJsonStorage(STORAGE_KEYS.session, {
-        authenticated: appState.authenticated,
-        currentMember: appState.currentMember,
-        profileStatus: appState.profileStatus,
-        profileAvatarDataUrl: appState.profileAvatarDataUrl,
-        firebaseUrl: EMBEDDED_FIREBASE_URL,
-        firebaseRoom: EMBEDDED_FIREBASE_ROOM
-      });
-    }
-
+    const processedEventIds = new Set();
+// ... existing code ... -->
     function registerCurrentRealMember() {
       if (!appState.authenticated || !appState.currentMember) return;
       const now = Date.now();
@@ -751,6 +692,7 @@
         status: appState.profileStatus || 'متصل',
         avatar: appState.profileAvatarDataUrl || '',
         room: EMBEDDED_FIREBASE_ROOM,
+        online: true,
         lastSeen: now
       };
       const existingIdx = appState.realMembers.findIndex(m => m.name === appState.currentMember);
@@ -762,253 +704,12 @@
       writeJsonStorage(STORAGE_KEYS.members, appState.realMembers);
       pushMemberPresenceToFirebase(memberRecord);
     }
-
-    function updateHeaderProfileUI() {
-      document.getElementById('headerMemberName').textContent = appState.currentMember || 'مستخدم';
-      document.getElementById('headerMemberStatus').textContent = appState.profileStatus || 'متصل';
-      renderAvatarInto(
-        document.getElementById('headerAvatarBox'),
-        appState.currentMember,
-        appState.profileAvatarDataUrl
-      );
-
-      const syncPill = document.getElementById('syncStatusPill');
-      syncPill.textContent = 'متصل مباشرة بالشبكة';
-      syncPill.className = 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30';
-    }
-
-    function initProfileAndModals() {
-      const profileModal = document.getElementById('profileEditModal');
-      const openProfileBtn = document.getElementById('openProfileEditorBtn');
-      const closeProfileBtn = document.getElementById('closeProfileModalBtn');
-      const saveProfileBtn = document.getElementById('saveProfileChangesBtn');
-      const logoutBtn = document.getElementById('logoutSessionBtn');
-      const fileInput = document.getElementById('profileImageFileInput');
-      const nameInput = document.getElementById('editProfileNameInput');
-      const statusInput = document.getElementById('editProfileStatusInput');
-      const previewBox = document.getElementById('editAvatarPreview');
-
-      let draftAvatar = appState.profileAvatarDataUrl || '';
-
-      const syncDraftPreview = () => {
-        const previewName = (nameInput && nameInput.value.trim()) || appState.currentMember || 'M';
-        renderAvatarInto(previewBox, previewName, draftAvatar);
-      };
-
-      if (openProfileBtn && profileModal) {
-        openProfileBtn.addEventListener('click', () => {
-          draftAvatar = appState.profileAvatarDataUrl || '';
-          if (nameInput) nameInput.value = appState.currentMember || '';
-          if (statusInput) statusInput.value = appState.profileStatus || '';
-          syncDraftPreview();
-          profileModal.classList.remove('hidden');
-          profileModal.classList.add('flex');
-        });
-      }
-
-      if (closeProfileBtn && profileModal) {
-        closeProfileBtn.addEventListener('click', () => {
-          profileModal.classList.add('hidden');
-          profileModal.classList.remove('flex');
-        });
-      }
-
-      if (nameInput) {
-        nameInput.addEventListener('input', syncDraftPreview);
-      }
-
-      if (fileInput) {
-        fileInput.addEventListener('change', (e) => {
-          const file = e.target.files && e.target.files[0];
-          if (!file) return;
-          const reader = new FileReader();
-          reader.onload = () => {
-            draftAvatar = typeof reader.result === 'string' ? reader.result : '';
-            syncDraftPreview();
-          };
-          reader.readAsDataURL(file);
-        });
-      }
-
-      if (saveProfileBtn && profileModal) {
-        saveProfileBtn.addEventListener('click', () => {
-          const nextName = (nameInput && nameInput.value.trim()) || appState.currentMember;
-          const nextStatus = (statusInput && statusInput.value.trim()) || 'متصل وجاهز للعب';
-          appState.currentMember = nextName;
-          appState.profileStatus = nextStatus;
-          appState.profileAvatarDataUrl = draftAvatar;
-          persistSessionAndFirebaseLink();
-          registerCurrentRealMember();
-          updateHeaderProfileUI();
-          renderRealMembersAndModes();
-          profileModal.classList.add('hidden');
-          profileModal.classList.remove('flex');
-          showToast('تم حفظ تعديلات الملف الشخصي');
-        });
-      }
-
-      if (logoutBtn) {
-        logoutBtn.addEventListener('click', () => {
-          appState.authenticated = false;
-          persistSessionAndFirebaseLink();
-          if (profileModal) {
-            profileModal.classList.add('hidden');
-            profileModal.classList.remove('flex');
-          }
-          document.getElementById('mainAppShell').classList.add('hidden');
-          document.getElementById('authGateScreen').classList.remove('hidden');
-        });
-      }
-
-      const fbModal = document.getElementById('firebaseConfigModal');
-      const openFbBtn = document.getElementById('openFirebaseConfigBtn');
-      const closeFbBtn = document.getElementById('closeFirebaseModalBtn');
-      const saveFbBtn = document.getElementById('saveFirebaseBtn');
-      const clearFbBtn = document.getElementById('clearFirebaseBtn');
-      const fbUrlInput = document.getElementById('firebaseUrlInput');
-      const fbRoomInput = document.getElementById('firebaseRoomInput');
-
-      if (openFbBtn && fbModal) {
-        openFbBtn.addEventListener('click', () => {
-          if (fbUrlInput) fbUrlInput.value = EMBEDDED_FIREBASE_URL;
-          if (fbRoomInput) fbRoomInput.value = EMBEDDED_FIREBASE_ROOM;
-          fbModal.classList.remove('hidden');
-          fbModal.classList.add('flex');
-        });
-      }
-
-      if (closeFbBtn && fbModal) {
-        closeFbBtn.addEventListener('click', () => {
-          fbModal.classList.add('hidden');
-          fbModal.classList.remove('flex');
-        });
-      }
-
-      if (saveFbBtn && fbModal) {
-        saveFbBtn.addEventListener('click', () => {
-          persistSessionAndFirebaseLink();
-          updateHeaderProfileUI();
-          registerCurrentRealMember();
-          fbModal.classList.add('hidden');
-          fbModal.classList.remove('flex');
-          showToast('رابط Firebase مدمج ومفعل تلقائيًا');
-        });
-      }
-
-      if (clearFbBtn) {
-        clearFbBtn.addEventListener('click', () => {
-          if (fbUrlInput) fbUrlInput.value = EMBEDDED_FIREBASE_URL;
-          if (fbRoomInput) fbRoomInput.value = EMBEDDED_FIREBASE_ROOM;
-          persistSessionAndFirebaseLink();
-          showToast('تم إبقاء الرابط المدمج المشترك نشطًا');
-        });
-      }
-
-      const voiceBtn = document.getElementById('toggleVoiceChatBtn');
-      if (voiceBtn) {
-        voiceBtn.addEventListener('click', async () => {
-          if (!appState.voiceEnabled) {
-            try {
-              if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-                voiceStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-              }
-              appState.voiceEnabled = true;
-              voiceBtn.textContent = 'الدردشة الصوتية: نشط';
-              voiceBtn.className = 'px-3.5 py-2 rounded-xl bg-emerald-500/25 hover:bg-emerald-500/35 text-emerald-200 border border-emerald-400/40 text-xs font-extrabold transition';
-              showToast('تم تفعيل الميكروفون للدردشة الصوتية');
-            } catch (_) {
-              showToast('تعذر الوصول للميكروفون، تحقق من صلاحيات المتصفح');
-            }
-          } else {
-            if (voiceStream) {
-              voiceStream.getTracks().forEach(t => t.stop());
-              voiceStream = null;
-            }
-            appState.voiceEnabled = false;
-            voiceBtn.textContent = 'الدردشة الصوتية: مغلق';
-            voiceBtn.className = 'px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-slate-200 border border-white/15 text-xs font-extrabold transition';
-            showToast('تم إيقاف الدردشة الصوتية');
-          }
-        });
-      }
-    }
-
+// ... existing code ... -->
     // =========================================================================
-    // 2. تسجيل الدخول وحفظه التلقائي عند تحديث الصفحة
-    // =========================================================================
-    function initAuthAndBoot() {
-      const savedSession = readJsonStorage(STORAGE_KEYS.session, null);
-      appState.realMembers = readJsonStorage(STORAGE_KEYS.members, []);
-      appState.messages = readJsonStorage(STORAGE_KEYS.messages, []);
-      appState.invites = readJsonStorage(STORAGE_KEYS.invites, []);
-
-      if (savedSession && savedSession.authenticated && savedSession.currentMember) {
-        appState.authenticated = true;
-        appState.currentMember = savedSession.currentMember;
-        appState.profileStatus = savedSession.profileStatus || 'متصل وجاهز للعب';
-        appState.profileAvatarDataUrl = savedSession.profileAvatarDataUrl || '';
-        appState.firebaseUrl = EMBEDDED_FIREBASE_URL;
-        appState.firebaseRoom = EMBEDDED_FIREBASE_ROOM;
-        enterMainAppImmediately();
-        return;
-      }
-
-      document.getElementById('authGateScreen').classList.remove('hidden');
-      document.getElementById('mainAppShell').classList.add('hidden');
-
-      document.getElementById('authLoginForm').addEventListener('submit', (e) => {
-        e.preventDefault();
-        const nameVal = document.getElementById('loginNameInput').value.trim();
-        const secretVal = document.getElementById('loginSecretInput').value.trim();
-        const errEl = document.getElementById('authErrorMsg');
-
-        if (!nameVal) {
-          errEl.textContent = 'يرجى إدخال الاسم';
-          errEl.classList.remove('hidden');
-          return;
-        }
-        if (secretVal !== PERMANENT_SECRET_CODE) {
-          errEl.textContent = `الرمز السري غير صحيح. الرمز الدائم هو ${PERMANENT_SECRET_CODE}`;
-          errEl.classList.remove('hidden');
-          return;
-        }
-
-        errEl.classList.add('hidden');
-        appState.authenticated = true;
-        appState.currentMember = nameVal;
-        appState.firebaseUrl = EMBEDDED_FIREBASE_URL;
-        appState.firebaseRoom = EMBEDDED_FIREBASE_ROOM;
-        persistSessionAndFirebaseLink();
-        enterMainAppImmediately();
-      });
-    }
-
-    function enterMainAppImmediately() {
-      document.getElementById('authGateScreen').classList.add('hidden');
-      document.getElementById('mainAppShell').classList.remove('hidden');
-      updateHeaderProfileUI();
-      registerCurrentRealMember();
-      renderRealMembersAndModes();
-      renderAllChatViews();
-      switchMainTab('chats');
-      startRealtimeSyncLoop();
-      broadcastRealtimeEnvelope({
-        type: 'MEMBER_JOIN',
-        member: {
-          name: appState.currentMember,
-          status: appState.profileStatus,
-          avatar: appState.profileAvatarDataUrl,
-          room: EMBEDDED_FIREBASE_ROOM,
-          lastSeen: Date.now()
-        }
-      });
-    }
-
-    // =========================================================================
-    // 4. المزامنة اللحظية بدون لاق (BroadcastChannel + Firebase RTDB + Storage)
+    // 4. المزامنة اللحظية الفورية عبر Firebase SSE (بدون تأخير أو لاق)
     // =========================================================================
     const liveBroadcastChannel = typeof BroadcastChannel !== 'undefined'
-      ? new BroadcastChannel('monci_live_sync_v1')
+      ? new BroadcastChannel('monci_live_sync_v2')
       : null;
 
     function buildFirebaseRoomBaseUrl() {
@@ -1018,6 +719,9 @@
     }
 
     function buildFirebaseEndpoint() {
+      if (activeMatchChannelId) {
+        return `${buildFirebaseRoomBaseUrl()}/matches/${encodeURIComponent(activeMatchChannelId)}/live.json`;
+      }
       return `${buildFirebaseRoomBaseUrl()}/live.json`;
     }
 
@@ -1030,9 +734,25 @@
       const memberUrl = `${buildFirebaseRoomBaseUrl()}/members/${sanitizeMemberKey(memberRecord.name)}.json`;
       fetch(memberUrl, {
         method: 'PUT',
+        keepalive: true,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           ...memberRecord,
+          online: true,
+          lastSeen: Date.now()
+        })
+      }).catch(() => {});
+    }
+
+    function markCurrentMemberOffline() {
+      if (!appState.currentMember) return;
+      const memberUrl = `${buildFirebaseRoomBaseUrl()}/members/${sanitizeMemberKey(appState.currentMember)}.json`;
+      fetch(memberUrl, {
+        method: 'PATCH',
+        keepalive: true,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          online: false,
           lastSeen: Date.now()
         })
       }).catch(() => {});
@@ -1059,11 +779,14 @@
     }
 
     function broadcastRealtimeEnvelope(payload) {
+      const eventId = `${appState.currentMember}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
       const envelope = {
         ...payload,
+        eventId,
         sender: appState.currentMember,
         room: EMBEDDED_FIREBASE_ROOM,
-        ts: Date.now() + Math.random() * 0.01
+        matchId: activeMatchChannelId || '',
+        ts: Date.now()
       };
 
       if (payload.type === 'MEMBER_JOIN' && payload.member) {
@@ -1092,14 +815,108 @@
       }
     }
 
+    function syncMembersSnapshotObject(membersObj) {
+      if (!membersObj || typeof membersObj !== 'object') return;
+      const cutoff = Date.now() - 120000; // نافذة دقيقتين حتى لا يختفي المتصلون فجأة
+      const mergedMap = new Map();
+
+      Object.values(membersObj).forEach(m => {
+        if (!m || !m.name) return;
+        const isFresh = m.online !== false && (!m.lastSeen || m.lastSeen >= cutoff);
+        if (isFresh) {
+          mergedMap.set(m.name, m);
+        }
+      });
+
+      if (appState.currentMember) {
+        mergedMap.set(appState.currentMember, {
+          name: appState.currentMember,
+          status: appState.profileStatus || 'متصل',
+          avatar: appState.profileAvatarDataUrl || '',
+          room: EMBEDDED_FIREBASE_ROOM,
+          online: true,
+          lastSeen: Date.now()
+        });
+      }
+
+      const nextList = Array.from(mergedMap.values()).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+      const prevNames = appState.realMembers.map(x => `${x.name}:${x.status}`).join('|');
+      const nextNames = nextList.map(x => `${x.name}:${x.status}`).join('|');
+
+      if (prevNames !== nextNames) {
+        appState.realMembers = nextList;
+        writeJsonStorage(STORAGE_KEYS.members, appState.realMembers);
+        renderRealMembersAndModes();
+      }
+    }
+
+    function syncMessagesSnapshotObject(msgsObj) {
+      if (!msgsObj || typeof msgsObj !== 'object') return;
+      const remoteMsgs = Object.values(msgsObj).filter(m => m && m.id && m.text);
+      if (remoteMsgs.length === 0) return;
+
+      const msgMap = new Map();
+      for (const m of appState.messages) msgMap.set(m.id, m);
+      let addedNew = false;
+      for (const m of remoteMsgs) {
+        if (!msgMap.has(m.id)) addedNew = true;
+        msgMap.set(m.id, m);
+      }
+
+      if (addedNew) {
+        const sortedAll = Array.from(msgMap.values()).sort((a, b) => (a.ts || 0) - (b.ts || 0));
+        lastRemoteChatTs = sortedAll[sortedAll.length - 1]?.ts || Date.now();
+        appState.messages = sortedAll;
+        writeJsonStorage(STORAGE_KEYS.messages, appState.messages);
+        renderAllChatViews();
+      }
+    }
+
+    function syncInvitesSnapshotObject(invsObj) {
+      if (!invsObj || typeof invsObj !== 'object') return;
+      const invList = Object.values(invsObj).filter(x => x && x.id);
+      const now = Date.now();
+
+      for (const inv of invList) {
+        const prev = appState.invites.find(x => x.id === inv.id);
+        const targets = Array.isArray(inv.targets) ? inv.targets : [inv.to];
+        const invAge = now - (inv.createdAt || 0);
+
+        if (inv.status === 'pending' && invAge < 90000 && targets.includes(appState.currentMember) && inv.from !== appState.currentMember) {
+          if (!prev) {
+            upsertInviteRecord(inv);
+            presentIncomingInviteModal(inv);
+          }
+        } else if (inv.status === 'accepted' && inv.from === appState.currentMember) {
+          if (!prev || prev.status !== 'accepted') {
+            upsertInviteRecord(inv);
+            showToast(`قبل ${inv.responder || 'المنافس'} الدعوة — جاري الانتقال إلى الطاولة`);
+            enterSharedPoolTableAfterAccept(inv);
+          }
+        } else if (inv.status === 'declined' && inv.from === appState.currentMember) {
+          if (!prev || prev.status !== 'declined') {
+            upsertInviteRecord(inv);
+            showToast(`رفض ${inv.responder || 'المنافس'} دعوة اللعب`);
+          }
+        }
+      }
+    }
+
     function handleIncomingRealtimeEnvelope(data) {
       if (!data || !data.sender || data.sender === appState.currentMember) return;
-      if (data.room && appState.firebaseRoom && data.room !== appState.firebaseRoom) return;
+      if (data.eventId) {
+        if (processedEventIds.has(data.eventId)) return;
+        processedEventIds.add(data.eventId);
+        if (processedEventIds.size > 400) {
+          const firstKey = processedEventIds.values().next().value;
+          processedEventIds.delete(firstKey);
+        }
+      }
 
       if (data.type === 'MEMBER_JOIN' && data.member && data.member.name) {
         const idx = appState.realMembers.findIndex(m => m.name === data.member.name);
-        if (idx >= 0) appState.realMembers[idx] = data.member;
-        else appState.realMembers.push(data.member);
+        if (idx >= 0) appState.realMembers[idx] = { ...data.member, online: true, lastSeen: Date.now() };
+        else appState.realMembers.push({ ...data.member, online: true, lastSeen: Date.now() });
         writeJsonStorage(STORAGE_KEYS.members, appState.realMembers);
         renderRealMembersAndModes();
       }
@@ -1108,6 +925,7 @@
         const exists = appState.messages.some(m => m.id === data.msg.id);
         if (!exists) {
           appState.messages.push(data.msg);
+          appState.messages.sort((a, b) => (a.ts || 0) - (b.ts || 0));
           writeJsonStorage(STORAGE_KEYS.messages, appState.messages);
           renderAllChatViews();
         }
@@ -1141,12 +959,106 @@
       }
 
       if (data.type === 'POOL_LIVE_STATE' && data.state) {
+        if (activeMatchChannelId && data.matchId && data.matchId !== activeMatchChannelId) return;
         applyRemotePoolState(data.state);
       }
 
       if (data.type === 'POOL_SHOT' && data.shot) {
+        if (activeMatchChannelId && data.matchId && data.matchId !== activeMatchChannelId) return;
         applyRemotePoolShot(data.shot);
       }
+    }
+
+    function applyFirebaseStreamPatch(path, data) {
+      if (!data) return;
+      if (path === '/' && typeof data === 'object') {
+        if (data.members) syncMembersSnapshotObject(data.members);
+        if (data.messages) syncMessagesSnapshotObject(data.messages);
+        if (data.invites) syncInvitesSnapshotObject(data.invites);
+        if (data.live) handleIncomingRealtimeEnvelope(data.live);
+        if (activeMatchChannelId && data.matches && data.matches[activeMatchChannelId] && data.matches[activeMatchChannelId].live) {
+          handleIncomingRealtimeEnvelope(data.matches[activeMatchChannelId].live);
+        }
+        return;
+      }
+
+      if (path.startsWith('/members')) {
+        if (path === '/members') {
+          syncMembersSnapshotObject(data);
+        } else if (data && data.name) {
+          if (data.online === false) {
+            appState.realMembers = appState.realMembers.filter(m => m.name !== data.name || m.name === appState.currentMember);
+          } else {
+            const idx = appState.realMembers.findIndex(m => m.name === data.name);
+            if (idx >= 0) appState.realMembers[idx] = data;
+            else appState.realMembers.push(data);
+          }
+          writeJsonStorage(STORAGE_KEYS.members, appState.realMembers);
+          renderRealMembersAndModes();
+        }
+        return;
+      }
+
+      if (path.startsWith('/messages')) {
+        if (path === '/messages') {
+          syncMessagesSnapshotObject(data);
+        } else if (data && data.id && data.text) {
+          const exists = appState.messages.some(m => m.id === data.id);
+          if (!exists) {
+            appState.messages.push(data);
+            appState.messages.sort((a, b) => (a.ts || 0) - (b.ts || 0));
+            writeJsonStorage(STORAGE_KEYS.messages, appState.messages);
+            renderAllChatViews();
+          }
+        }
+        return;
+      }
+
+      if (path.startsWith('/invites')) {
+        if (path === '/invites') {
+          syncInvitesSnapshotObject(data);
+        } else if (data && data.id) {
+          syncInvitesSnapshotObject({ [data.id]: data });
+        }
+        return;
+      }
+
+      if (path === '/live' || (activeMatchChannelId && path === `/matches/${activeMatchChannelId}/live`)) {
+        handleIncomingRealtimeEnvelope(data);
+      }
+    }
+
+    function connectFirebaseEventStream() {
+      if (firebaseEventSource) {
+        try { firebaseEventSource.close(); } catch (_) {}
+        firebaseEventSource = null;
+      }
+      if (typeof EventSource === 'undefined') return;
+
+      const streamUrl = `${buildFirebaseRoomBaseUrl()}.json`;
+      try {
+        const es = new EventSource(streamUrl);
+        firebaseEventSource = es;
+
+        const onStreamEvent = (ev) => {
+          if (!ev || !ev.data || ev.data === 'null') return;
+          try {
+            const parsed = JSON.parse(ev.data);
+            if (parsed && typeof parsed.path === 'string') {
+              applyFirebaseStreamPatch(parsed.path, parsed.data);
+            }
+          } catch (_) {}
+        };
+
+        es.addEventListener('put', onStreamEvent);
+        es.addEventListener('patch', onStreamEvent);
+        es.onerror = () => {
+          // إعادة الاتصال التلقائي إذا انقطع البث
+          if (es.readyState === EventSource.CLOSED) {
+            setTimeout(connectFirebaseEventStream, 1000);
+          }
+        };
+      } catch (_) {}
     }
 
     function startRealtimeSyncLoop() {
@@ -1155,6 +1067,8 @@
           if (ev && ev.data) handleIncomingRealtimeEnvelope(ev.data);
         };
       }
+
+      window.addEventListener('beforeunload', markCurrentMemberOffline);
 
       window.addEventListener('storage', (ev) => {
         if (ev.key === 'monci_last_envelope_v1' && ev.newValue) {
@@ -1176,685 +1090,54 @@
         }
       });
 
+      connectFirebaseEventStream();
+
       if (firebasePollTimer) clearInterval(firebasePollTimer);
 
-      const pollTick = async () => {
+      // نبضة خفيفة كل 4 ثوانٍ فقط لتحديث الحضور وضمان عدم ضياع أي حزمة
+      const heartbeatSync = async () => {
         if (!appState.authenticated || !appState.currentMember) return;
-        const now = Date.now();
-        if (now - lastRemotePresenceTs > 2500) {
-          lastRemotePresenceTs = now;
-          registerCurrentRealMember();
-        }
-
+        registerCurrentRealMember();
         const baseRoomUrl = buildFirebaseRoomBaseUrl();
         try {
-          const [liveRes, membersRes, msgsRes, invsRes] = await Promise.all([
-            fetch(`${baseRoomUrl}/live.json`, { cache: 'no-store' }).catch(() => null),
+          const [membersRes, msgsRes, invsRes] = await Promise.all([
             fetch(`${baseRoomUrl}/members.json`, { cache: 'no-store' }).catch(() => null),
             fetch(`${baseRoomUrl}/messages.json`, { cache: 'no-store' }).catch(() => null),
             fetch(`${baseRoomUrl}/invites.json`, { cache: 'no-store' }).catch(() => null)
           ]);
-
-          if (membersRes && membersRes.ok) {
-            const membersObj = await membersRes.json();
-            if (membersObj && typeof membersObj === 'object') {
-              const cutoff = Date.now() - 45000;
-              const remoteList = Object.values(membersObj)
-                .filter(m => m && m.name && (!m.lastSeen || m.lastSeen >= cutoff));
-              if (remoteList.length > 0) {
-                const mergedMap = new Map();
-                for (const m of remoteList) {
-                  mergedMap.set(m.name, m);
-                }
-                if (appState.currentMember) {
-                  mergedMap.set(appState.currentMember, {
-                    name: appState.currentMember,
-                    status: appState.profileStatus || 'متصل',
-                    avatar: appState.profileAvatarDataUrl || '',
-                    room: EMBEDDED_FIREBASE_ROOM,
-                    lastSeen: Date.now()
-                  });
-                }
-                appState.realMembers = Array.from(mergedMap.values());
-                writeJsonStorage(STORAGE_KEYS.members, appState.realMembers);
-                renderRealMembersAndModes();
-              }
-            }
-          }
-
-          if (msgsRes && msgsRes.ok) {
-            const msgsObj = await msgsRes.json();
-            if (msgsObj && typeof msgsObj === 'object') {
-              const remoteMsgs = Object.values(msgsObj)
-                .filter(m => m && m.id && m.text)
-                .sort((a, b) => (a.ts || 0) - (b.ts || 0));
-              if (remoteMsgs.length > 0) {
-                const msgMap = new Map();
-                for (const m of appState.messages) msgMap.set(m.id, m);
-                for (const m of remoteMsgs) msgMap.set(m.id, m);
-                const sortedAll = Array.from(msgMap.values()).sort((a, b) => (a.ts || 0) - (b.ts || 0));
-                if (sortedAll.length !== appState.messages.length || (sortedAll[sortedAll.length - 1]?.ts || 0) > lastRemoteChatTs) {
-                  lastRemoteChatTs = sortedAll[sortedAll.length - 1]?.ts || Date.now();
-                  appState.messages = sortedAll;
-                  writeJsonStorage(STORAGE_KEYS.messages, appState.messages);
-                  renderAllChatViews();
-                }
-              }
-            }
-          }
-
-          if (invsRes && invsRes.ok) {
-            const invsObj = await invsRes.json();
-            if (invsObj && typeof invsObj === 'object') {
-              const invList = Object.values(invsObj).filter(x => x && x.id);
-              for (const inv of invList) {
-                const prev = appState.invites.find(x => x.id === inv.id);
-                const targets = Array.isArray(inv.targets) ? inv.targets : [inv.to];
-                if (inv.status === 'pending' && targets.includes(appState.currentMember) && inv.from !== appState.currentMember) {
-                  const invTs = inv.createdAt || 0;
-                  if (!prev && invTs > lastRemoteInviteTs) {
-                    lastRemoteInviteTs = invTs;
-                    upsertInviteRecord(inv);
-                    presentIncomingInviteModal(inv);
-                  }
-                } else if (inv.status === 'accepted' && inv.from === appState.currentMember) {
-                  if (!prev || prev.status !== 'accepted') {
-                    upsertInviteRecord(inv);
-                    showToast(`قبل ${inv.responder || 'المنافس'} الدعوة — جاري الانتقال إلى الطاولة`);
-                    enterSharedPoolTableAfterAccept(inv);
-                  }
-                } else if (inv.status === 'declined' && inv.from === appState.currentMember) {
-                  if (!prev || prev.status !== 'declined') {
-                    upsertInviteRecord(inv);
-                    showToast(`رفض ${inv.responder || 'المنافس'} دعوة اللعب`);
-                  }
-                }
-              }
-            }
-          }
-
-          if (liveRes && liveRes.ok) {
-            const remoteData = await liveRes.json();
-            if (remoteData && remoteData.sender && remoteData.sender !== appState.currentMember && remoteData.ts && remoteData.ts !== lastRemoteTs) {
-              lastRemoteTs = remoteData.ts;
-              handleIncomingRealtimeEnvelope(remoteData);
-            }
-          }
+          if (membersRes && membersRes.ok) syncMembersSnapshotObject(await membersRes.json());
+          if (msgsRes && msgsRes.ok) syncMessagesSnapshotObject(await msgsRes.json());
+          if (invsRes && invsRes.ok) syncInvitesSnapshotObject(await invsRes.json());
         } catch (_) {}
       };
 
-      pollTick();
-      // وتيرة عالية جدًا لتقليل التأخير واللاق بين اللاعبين وإظهار الداخلين فورًا
-      firebasePollTimer = setInterval(pollTick, 25);
+      heartbeatSync();
+      firebasePollTimer = setInterval(heartbeatSync, 4000);
     }
-
-    // =========================================================================
-    // 5. المحادثات العامة والخاصة + عرض الأعضاء الحقيقيين فقط
-    // =========================================================================
-    function switchMainTab(tabName) {
-      appState.activeTab = tabName;
-      const chatsBtn = document.getElementById('navChatsTabBtn');
-      const gamesBtn = document.getElementById('navGamesTabBtn');
-      const chatsView = document.getElementById('chatsSectionView');
-      const gamesView = document.getElementById('gamesSectionView');
-
-      if (tabName === 'chats') {
-        chatsBtn.className = 'px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold bg-amber-400 text-slate-950 transition';
-        gamesBtn.className = 'px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold text-slate-300 hover:text-white transition';
-        chatsView.classList.remove('hidden');
-        gamesView.classList.add('hidden');
-        renderAllChatViews();
-      } else {
-        gamesBtn.className = 'px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold bg-amber-400 text-slate-950 transition';
-        chatsBtn.className = 'px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold text-slate-300 hover:text-white transition';
-        gamesView.classList.remove('hidden');
-        chatsView.classList.add('hidden');
-        renderRealMembersAndModes();
-      }
-    }
-
-    function selectPrivateChatTarget(targetName) {
-      appState.activeChatTarget = targetName;
-      switchMainTab('chats');
-      renderAllChatViews();
-    }
-
-    function renderAllChatViews() {
-      const titleEl = document.getElementById('activeChatTitle');
-      const subEl = document.getElementById('activeChatSubtitle');
-      const quickInviteBtn = document.getElementById('quickInviteActivePeerBtn');
-      const listEl = document.getElementById('mainChatMessagesList');
-      const tableListEl = document.getElementById('tableInlineChatList');
-
-      const isPrivate = appState.activeChatTarget && appState.activeChatTarget !== 'PUBLIC';
-
-      if (titleEl) {
-        titleEl.textContent = isPrivate
-          ? `دردشة خاصة مع ${appState.activeChatTarget}`
-          : 'الدردشة العامة المشتركة';
-      }
-      if (subEl) {
-        subEl.textContent = isPrivate
-          ? 'محادثة ثنائية مباشرة ومزامنة فورية'
-          : 'محادثة جماعية لكل الأعضاء الحقيقيين';
-      }
-      if (quickInviteBtn) {
-        if (isPrivate) {
-          quickInviteBtn.classList.remove('hidden');
-          quickInviteBtn.textContent = `دعوة ${appState.activeChatTarget} للبلياردو 1v1`;
-          quickInviteBtn.onclick = () => sendPoolInvite1v1(appState.activeChatTarget);
-        } else {
-          quickInviteBtn.classList.add('hidden');
-        }
-      }
-
-      const filteredMsgs = appState.messages.filter(m => {
-        if (!isPrivate) {
-          return !m.target || m.target === 'PUBLIC';
-        }
-        return (
-          (m.sender === appState.currentMember && m.target === appState.activeChatTarget) ||
-          (m.sender === appState.activeChatTarget && m.target === appState.currentMember)
-        );
-      });
-
-      if (listEl) {
-        listEl.innerHTML = '';
-        if (filteredMsgs.length === 0) {
-          listEl.innerHTML = `<div class="text-center text-xs text-slate-400 py-10">لا توجد رسائل بعد. ابدأ المحادثة الآن.</div>`;
-        } else {
-          filteredMsgs.forEach(m => {
-            const mine = m.sender === appState.currentMember;
-            const row = document.createElement('div');
-            row.className = `flex flex-col ${mine ? 'items-start' : 'items-end'}`;
-            row.innerHTML = `
-              <span class="text-[11px] text-slate-400 mb-0.5 px-1">${escapeHtml(m.sender)}</span>
-              <div class="max-w-[80%] px-3.5 py-2 rounded-2xl text-sm font-semibold ${
-                mine
-                  ? 'bg-amber-400 text-slate-950 rounded-tr-sm'
-                  : 'bg-slate-800 text-white border border-white/10 rounded-tl-sm'
-              }">${escapeHtml(m.text)}</div>
-            `;
-            listEl.appendChild(row);
-          });
-          listEl.scrollTop = listEl.scrollHeight;
-        }
-      }
-
-      if (tableListEl) {
-        tableListEl.innerHTML = '';
-        const recent = appState.messages.slice(-25);
-        recent.forEach(m => {
-          const item = document.createElement('div');
-          item.className = 'text-xs bg-slate-900/90 border border-white/5 rounded-xl px-3 py-2 flex items-center justify-between gap-2';
-          item.innerHTML = `
-            <div>
-              <span class="font-extrabold text-amber-300">${escapeHtml(m.sender)}:</span>
-              <span class="text-slate-200 mr-1">${escapeHtml(m.text)}</span>
-            </div>
-          `;
-          tableListEl.appendChild(item);
-        });
-        tableListEl.scrollTop = tableListEl.scrollHeight;
-      }
-    }
-
-    function escapeHtml(str) {
-      return String(str || '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
-    }
-
-    function sendChatMessageText(text, targetOverride) {
-      const clean = (text || '').trim();
-      if (!clean || !appState.currentMember) return;
-      const msgObj = {
-        id: 'msg-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7),
-        sender: appState.currentMember,
-        target: targetOverride || appState.activeChatTarget || 'PUBLIC',
-        text: clean,
-        ts: Date.now()
-      };
-      appState.messages.push(msgObj);
-      writeJsonStorage(STORAGE_KEYS.messages, appState.messages);
-      renderAllChatViews();
-      broadcastRealtimeEnvelope({ type: 'CHAT_MSG', msg: msgObj });
-    }
-
-    // =========================================================================
-    // 6. عرض الأعضاء الحقيقيين فقط ونظام الدعوات (البداية دائمًا للداعي)
-    // =========================================================================
-    function getOtherRealMembers() {
-      return appState.realMembers.filter(m => m && m.name && m.name !== appState.currentMember);
-    }
-
-    function renderRealMembersAndModes() {
-      const others = getOtherRealMembers();
-      const countBadge = document.getElementById('onlineMembersCountBadge');
-      const membersContainer = document.getElementById('realMembersListContainer');
-      const list1v1 = document.getElementById('pool1v1MembersList');
-      const list2v2Mate = document.getElementById('pool2v2TeammateList');
-      const list2v2Rivals = document.getElementById('pool2v2RivalsList');
-
-      if (countBadge) countBadge.textContent = String(others.length);
-
-      if (membersContainer) {
-        membersContainer.innerHTML = '';
-        if (others.length === 0) {
-          membersContainer.innerHTML = `
-            <div class="text-center text-xs text-slate-400 py-8 border border-dashed border-white/10 rounded-2xl px-3">
-              المكان فارغ حاليًا — سيظهر هنا كل عضو حقيقي يدخل
-            </div>
-          `;
-        } else {
-          others.forEach(member => {
-            const card = document.createElement('div');
-            card.className = 'flex items-center justify-between gap-2 p-2.5 rounded-2xl bg-slate-950/75 border border-white/10';
-            card.innerHTML = `
-              <button type="button" class="flex items-center gap-2.5 text-right flex-1 min-w-0">
-                <div class="w-9 h-9 rounded-xl bg-amber-400/20 text-amber-300 font-extrabold text-xs flex items-center justify-center shrink-0">
-                  ${escapeHtml(getInitials(member.name))}
-                </div>
-                <div class="truncate">
-                  <div class="text-xs sm:text-sm font-extrabold text-white truncate">${escapeHtml(member.name)}</div>
-                  <div class="text-[11px] text-emerald-400 truncate">${escapeHtml(member.status || 'متصل')}</div>
-                </div>
-              </button>
-              <button type="button" class="px-2.5 py-1.5 rounded-xl bg-amber-400/15 hover:bg-amber-400/30 text-amber-300 text-[11px] font-extrabold shrink-0">
-                دعوة 1v1
-              </button>
-            `;
-            const chatBtn = card.querySelector('button:first-child');
-            const inviteBtn = card.querySelector('button:last-child');
-            chatBtn.addEventListener('click', () => selectPrivateChatTarget(member.name));
-            inviteBtn.addEventListener('click', () => {
-              switchMainTab('games');
-              openPoolModeSelector();
-              sendPoolInvite1v1(member.name);
-            });
-            membersContainer.appendChild(card);
-          });
-        }
-      }
-
-      if (list1v1) {
-        list1v1.innerHTML = '';
-        if (others.length === 0) {
-          list1v1.innerHTML = `<div class="col-span-full text-center text-xs text-slate-400 py-6 border border-dashed border-white/10 rounded-2xl">لا يوجد أعضاء حقيقيون متصلون حاليًا لدعوتهم</div>`;
-        } else {
-          others.forEach(member => {
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className = 'p-3.5 rounded-2xl bg-slate-950/85 hover:border-amber-400 border border-white/10 text-right flex items-center justify-between transition';
-            btn.innerHTML = `
-              <div>
-                <div class="text-sm font-extrabold text-white">${escapeHtml(member.name)}</div>
-                <div class="text-[11px] text-emerald-400">متصل • جاهز للدعوة</div>
-              </div>
-              <span class="px-3 py-1.5 rounded-xl bg-amber-400 text-slate-950 text-xs font-extrabold">دعوة</span>
-            `;
-            btn.addEventListener('click', () => sendPoolInvite1v1(member.name));
-            list1v1.appendChild(btn);
-          });
-        }
-      }
-
-      if (list2v2Mate) {
-        list2v2Mate.innerHTML = '';
-        if (others.length === 0) {
-          list2v2Mate.innerHTML = `<div class="text-xs text-slate-400 py-4 text-center">لا يوجد أعضاء حقيقيون متاحون</div>`;
-        } else {
-          others.forEach(member => {
-            const selected = appState.selected2v2Teammate === member.name;
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className = `w-full p-2.5 rounded-xl text-xs font-extrabold flex items-center justify-between border transition ${
-              selected
-                ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200'
-                : 'bg-slate-900 border-white/10 text-slate-200 hover:border-white/25'
-            }`;
-            btn.innerHTML = `<span>${escapeHtml(member.name)}</span><span>${selected ? '✓ زميلي' : 'اختيار'}</span>`;
-            btn.addEventListener('click', () => {
-              appState.selected2v2Teammate = member.name;
-              appState.selected2v2Rivals = appState.selected2v2Rivals.filter(r => r !== member.name);
-              renderRealMembersAndModes();
-            });
-            list2v2Mate.appendChild(btn);
-          });
-        }
-      }
-
-      if (list2v2Rivals) {
-        list2v2Rivals.innerHTML = '';
-        const candidates = others.filter(m => m.name !== appState.selected2v2Teammate);
-        if (candidates.length === 0) {
-          list2v2Rivals.innerHTML = `<div class="text-xs text-slate-400 py-4 text-center">لا يوجد منافسون متاحون</div>`;
-        } else {
-          candidates.forEach(member => {
-            const selected = appState.selected2v2Rivals.includes(member.name);
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className = `w-full p-2.5 rounded-xl text-xs font-extrabold flex items-center justify-between border transition ${
-              selected
-                ? 'bg-rose-500/20 border-rose-400 text-rose-200'
-                : 'bg-slate-900 border-white/10 text-slate-200 hover:border-white/25'
-            }`;
-            btn.innerHTML = `<span>${escapeHtml(member.name)}</span><span>${selected ? '✓ منافس' : 'إضافة'}</span>`;
-            btn.addEventListener('click', () => {
-              if (selected) {
-                appState.selected2v2Rivals = appState.selected2v2Rivals.filter(r => r !== member.name);
-              } else if (appState.selected2v2Rivals.length < 2) {
-                appState.selected2v2Rivals.push(member.name);
-              } else {
-                appState.selected2v2Rivals = [appState.selected2v2Rivals[1], member.name];
-              }
-              renderRealMembersAndModes();
-            });
-            list2v2Rivals.appendChild(btn);
-          });
-        }
-      }
-    }
-
-    function upsertInviteRecord(inv) {
-      const idx = appState.invites.findIndex(x => x.id === inv.id);
-      if (idx >= 0) appState.invites[idx] = inv;
-      else appState.invites.push(inv);
-      writeJsonStorage(STORAGE_KEYS.invites, appState.invites);
-    }
-
-    function sendPoolInvite1v1(targetName) {
-      if (!targetName || targetName === appState.currentMember) return;
-      const inv = {
-        id: 'inv-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
-        matchType: '1v1',
-        from: appState.currentMember,
-        to: targetName,
-        targets: [targetName],
-        matchParticipantsLabel: `${appState.currentMember} (الداعي) ضد ${targetName}`,
-        room: appState.firebaseRoom || 'monci-arena-1',
-        status: 'pending',
-        createdAt: Date.now()
-      };
-      upsertInviteRecord(inv);
-      const banner = document.getElementById('inviteStatusBanner');
-      if (banner) {
-        banner.textContent = `تم إرسال الدعوة إلى ${targetName} — بانتظار قبوله...`;
-        banner.classList.remove('hidden');
-      }
-      showToast(`تم إرسال الدعوة إلى ${targetName}`);
-      broadcastRealtimeEnvelope({ type: 'POOL_INVITE', invite: inv });
-    }
-
-    function sendPoolInvite2v2() {
-      if (!appState.selected2v2Teammate) {
-        showToast('اختر زميلك في الفريق أولًا');
-        return;
-      }
-      if (appState.selected2v2Rivals.length === 0) {
-        showToast('اختر منافسًا واحدًا على الأقل من الفريق الآخر');
-        return;
-      }
-      const targets = [appState.selected2v2Teammate, ...appState.selected2v2Rivals];
-      const inv = {
-        id: 'inv2v2-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
-        matchType: '2v2',
-        from: appState.currentMember,
-        to: appState.selected2v2Rivals[0],
-        teammate: appState.selected2v2Teammate,
-        rivals: [...appState.selected2v2Rivals],
-        targets,
-        matchParticipantsLabel: `فريق (${appState.currentMember} + ${appState.selected2v2Teammate}) ضد (${appState.selected2v2Rivals.join(' و ')})`,
-        room: appState.firebaseRoom || 'monci-arena-1',
-        status: 'pending',
-        createdAt: Date.now()
-      };
-      upsertInviteRecord(inv);
-      showToast('تم إرسال دعوات المباراة الثنائية 2v2');
-      broadcastRealtimeEnvelope({ type: 'POOL_INVITE', invite: inv });
-    }
-
-    let pendingModalInvite = null;
-
-    function presentIncomingInviteModal(inv) {
-      pendingModalInvite = inv;
-      document.getElementById('inviteModeTag').textContent = inv.matchType === '2v2' ? 'ثنائي 2v2' : 'فردي 1v1';
-      document.getElementById('inviteFromName').textContent = inv.from || 'مستخدم';
-      document.getElementById('inviteDetailsText').textContent =
-        `${inv.matchParticipantsLabel || 'مباراة بلياردو'} — البداية تكون لصاحب الدعوة (${inv.from}) ثم ينتقل الدور إليك.`;
-
-      const modal = document.getElementById('incomingInviteModal');
-      modal.classList.remove('hidden');
-      modal.classList.add('flex');
-    }
-
-    function hideIncomingInviteModal() {
-      const modal = document.getElementById('incomingInviteModal');
-      modal.classList.add('hidden');
-      modal.classList.remove('flex');
-    }
-
-    function initInviteModalActions() {
-      document.getElementById('acceptInviteBtn').addEventListener('click', () => {
-        if (!pendingModalInvite) return;
-        const acceptedInv = {
-          ...pendingModalInvite,
-          status: 'accepted',
-          responder: appState.currentMember,
-          respondedAt: Date.now()
-        };
-        upsertInviteRecord(acceptedInv);
-        hideIncomingInviteModal();
-        broadcastRealtimeEnvelope({ type: 'POOL_INVITE_RESPONSE', invite: acceptedInv });
-        enterSharedPoolTableAfterAccept(acceptedInv);
-        pendingModalInvite = null;
-      });
-
-      document.getElementById('declineInviteBtn').addEventListener('click', () => {
-        if (!pendingModalInvite) return;
-        const declinedInv = {
-          ...pendingModalInvite,
-          status: 'declined',
-          responder: appState.currentMember,
-          respondedAt: Date.now()
-        };
-        upsertInviteRecord(declinedInv);
-        hideIncomingInviteModal();
-        broadcastRealtimeEnvelope({ type: 'POOL_INVITE_RESPONSE', invite: declinedInv });
-        pendingModalInvite = null;
-        showToast('تم رفض الدعوة');
-      });
-    }
-
-    // =========================================================================
-    // 7. محرك البلياردو (دوران الكرات + شريط القوة 0%-100% + عجلة الزاوية)
-    // =========================================================================
-    const BALL_PALETTE = {
-      1: { fill: '#facc15', stripe: false },
-      2: { fill: '#2563eb', stripe: false },
-      3: { fill: '#dc2626', stripe: false },
-      4: { fill: '#7e22ce', stripe: false },
-      5: { fill: '#ea580c', stripe: false },
-      6: { fill: '#16a34a', stripe: false },
-      7: { fill: '#be123c', stripe: false },
-      8: { fill: '#0f172a', stripe: false },
-      9: { fill: '#facc15', stripe: true },
-      10: { fill: '#2563eb', stripe: true },
-      11: { fill: '#dc2626', stripe: true },
-      12: { fill: '#7e22ce', stripe: true },
-      13: { fill: '#ea580c', stripe: true },
-      14: { fill: '#16a34a', stripe: true },
-      15: { fill: '#be123c', stripe: true }
-    };
-
-    const TABLE_LOGIC_W = 1000;
-    const TABLE_LOGIC_H = 500;
-    const RAIL_MARGIN = 54;
-    const BALL_RADIUS = 13.5;
-    const POCKET_RADIUS = 23.5;
-
-    const poolRuntime = {
-      inTable: false,
-      matchType: 'ai', // 'ai' | '1v1' | '2v2'
-      aiDifficulty: 'medium',
-      matchParticipantsLabel: 'أنت ضد الذكاء الاصطناعي',
-      inviterName: '',
-      isLocalInviter: true,
-      balls: [],
-      turn: 'human', // 'human' | 'opponent'
-      humanGroup: null, // 'solid' | 'stripe' | null
-      opponentGroup: null,
-      cueAngle: (210 * Math.PI) / 180,
-      shotPower: 0, // يبدأ من 0%
-      draggingPower: false,
-      draggingWheel: false,
-      wheelLastY: null,
-      draggingTable: false,
-      tableLastPointer: null,
-      isAnimating: false,
-      shotPocketed: [],
-      shotFirstHit: null,
-      shotRailHit: false,
-      gameOver: false,
-      animFrameId: null,
-      smoothLoopId: null,
-      lastPushTs: 0
-    };
-
-    function canLocalPlayerActNow() {
-      if (poolRuntime.isAnimating || poolRuntime.gameOver) return false;
-      if (poolRuntime.matchType === 'ai') {
-        return poolRuntime.turn === 'human';
-      }
-      // البداية تكون دائمًا لصاحب الدعوة ويُمنع المدعو حتى يحين دوره
-      return poolRuntime.turn === 'human';
-    }
-
-    function setPoolRuleAlert(text) {
-      const box = document.getElementById('poolRuleAlertBox');
-      if (box) box.textContent = text;
-    }
-
-    function createInitialRackBalls() {
-      const balls = [];
-      // الكرة البيضاء (Cue ball) في اليسار
-      balls.push({
-        id: 0,
-        type: 'cue',
-        number: 0,
-        x: TABLE_LOGIC_W * 0.27,
-        y: TABLE_LOGIC_H * 0.5,
-        targetX: TABLE_LOGIC_W * 0.27,
-        targetY: TABLE_LOGIC_H * 0.5,
-        vx: 0,
-        vy: 0,
-        spinAngle: 0,
-        spinAxisX: 0,
-        spinAxisY: 1,
-        pocketed: false
-      });
-
-      const rackOrder = [1, 2, 3, 4, 8, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15];
-      const startX = TABLE_LOGIC_W * 0.67;
-      const startY = TABLE_LOGIC_H * 0.5;
-      const dx = BALL_RADIUS * 1.76;
-      const dy = BALL_RADIUS * 2.04;
-
-      let idx = 0;
-      for (let col = 0; col < 5; col++) {
-        const countInCol = col + 1;
-        const colTopY = startY - ((countInCol - 1) * dy) / 2;
-        for (let row = 0; row < countInCol; row++) {
-          const num = rackOrder[idx % rackOrder.length];
-          idx++;
-          const bx = startX + col * dx;
-          const by = colTopY + row * dy;
-          balls.push({
-            id: num,
-            type: num === 8 ? 'eight' : (num <= 7 ? 'solid' : 'stripe'),
-            number: num,
-            x: bx,
-            y: by,
-            targetX: bx,
-            targetY: by,
-            vx: 0,
-            vy: 0,
-            spinAngle: (num * 0.45) % (Math.PI * 2),
-            spinAxisX: Math.cos(num * 0.9),
-            spinAxisY: Math.sin(num * 0.9),
-            pocketed: false
-          });
-        }
-      }
-
-      return balls;
-    }
-
-    function resetPoolBallsAndState(keepMatchMeta) {
-      if (poolRuntime.animFrameId) {
-        cancelAnimationFrame(poolRuntime.animFrameId);
-        poolRuntime.animFrameId = null;
-      }
-      poolRuntime.balls = createInitialRackBalls();
-      poolRuntime.humanGroup = null;
-      poolRuntime.opponentGroup = null;
-      poolRuntime.cueAngle = (210 * Math.PI) / 180;
-      poolRuntime.shotPower = 0;
-      poolRuntime.isAnimating = false;
-      poolRuntime.shotPocketed = [];
-      poolRuntime.shotFirstHit = null;
-      poolRuntime.shotRailHit = false;
-      poolRuntime.gameOver = false;
-      if (!keepMatchMeta) {
-        poolRuntime.turn = 'human';
-      }
-      updatePowerBarUI();
-      updateAngleReadoutUI();
-      updatePoolTurnUI();
-      drawPoolTable();
-    }
-
+// ... existing code ... -->
     function openPoolModeSelector() {
+      activeMatchChannelId = '';
       document.getElementById('gamesHubGrid').classList.add('hidden');
       document.getElementById('poolTableView').classList.add('hidden');
       document.getElementById('poolModeSelectorView').classList.remove('hidden');
       poolRuntime.inTable = false;
       renderRealMembersAndModes();
     }
-
-    function showPoolTableView() {
-      document.getElementById('gamesHubGrid').classList.add('hidden');
-      document.getElementById('poolModeSelectorView').classList.add('hidden');
-      document.getElementById('poolTableView').classList.remove('hidden');
-      poolRuntime.inTable = true;
-      resizePoolCanvas();
-      updatePowerBarUI();
-      updateAngleReadoutUI();
-      updatePoolTurnUI();
-      drawPoolTable();
-      renderAllChatViews();
-      startSmoothMirrorRenderLoop();
-    }
-
+// ... existing code ... -->
     function launchAiPoolGame(difficulty) {
+      activeMatchChannelId = '';
       poolRuntime.matchType = 'ai';
       poolRuntime.aiDifficulty = difficulty || 'medium';
-      const diffLabel = difficulty === 'easy' ? 'سهل' : difficulty === 'hard' ? 'صعب' : 'متوسط';
-      poolRuntime.matchParticipantsLabel = `${appState.currentMember || 'أنت'} ضد الذكاء الاصطناعي (${diffLabel})`;
-      poolRuntime.inviterName = appState.currentMember || 'أنت';
-      poolRuntime.isLocalInviter = true;
-      poolRuntime.turn = 'human';
-      resetPoolBallsAndState(true);
+      resetPoolBallsAndState(false);
       showPoolTableView();
-      setPoolRuleAlert(`بدأت مباراة البلياردو ضد الذكاء الاصطناعي (${diffLabel}) — دورك الآن.`);
+      setPoolRuleAlert('بدأت المباراة ضد الذكاء الاصطناعي — دورك الآن للتسديد.');
     }
 
     function enterSharedPoolTableAfterAccept(inv) {
       if (!inv) return;
       const me = appState.currentMember || 'أنت';
       const isInviter = inv.from === me;
+      activeMatchChannelId = inv.id || `match-${inv.from}-${me}`;
       poolRuntime.matchType = inv.matchType || '1v1';
       poolRuntime.matchParticipantsLabel = inv.matchParticipantsLabel || `${inv.from} ضد ${me}`;
       poolRuntime.inviterName = inv.from || me;
@@ -1878,703 +1161,12 @@
         setPoolRuleAlert(`تم قبول الدعوة — البداية للداعي (${inv.from})، انتظر حتى يحين دورك.`);
       }
     }
-
-    function updatePowerBarUI() {
-      const clamped = Math.max(0, Math.min(100, poolRuntime.shotPower));
-      const fillEl = document.getElementById('powerSlotFill');
-      const handleEl = document.getElementById('powerCueHandle');
-      const readoutEl = document.getElementById('powerReadoutText');
-      const bottomEl = document.getElementById('powerBottomPercent');
-
-      if (fillEl) fillEl.style.height = `${clamped}%`;
-      if (handleEl) handleEl.style.top = `${clamped}%`;
-      if (readoutEl) readoutEl.textContent = `${Math.round(clamped)}%`;
-      if (bottomEl) bottomEl.textContent = `${Math.round(clamped)}%`;
-    }
-
-    function updateAngleReadoutUI() {
-      const deg = (((poolRuntime.cueAngle * 180) / Math.PI) % 360 + 360) % 360;
-      const el = document.getElementById('angleReadoutText');
-      if (el) el.textContent = `${deg.toFixed(1)}°`;
-    }
-
-    function updatePoolTurnUI() {
-      const turnText = document.getElementById('poolTurnStatusText');
-      const dot = document.getElementById('poolTurnIndicatorDot');
-      const myBadge = document.getElementById('myBallGroupBadge');
-      const rivalBadge = document.getElementById('rivalBallGroupBadge');
-      const aiBtn = document.getElementById('manualOpponentShotBtn');
-      const powerBar = document.getElementById('verticalPowerBar');
-      const angleWheel = document.getElementById('rightAngleWheel');
-
-      const groupLabel = (g) => g === 'solid' ? 'المصمتة (1–7)' : g === 'stripe' ? 'المخططة (9–15)' : 'لم تُحدد';
-      if (myBadge) myBadge.textContent = groupLabel(poolRuntime.humanGroup);
-      if (rivalBadge) rivalBadge.textContent = groupLabel(poolRuntime.opponentGroup);
-
-      const isMyTurn = poolRuntime.turn === 'human';
-
-      if (turnText) {
-        if (poolRuntime.gameOver) {
-          turnText.textContent = `انتهت المباراة • ${poolRuntime.matchParticipantsLabel}`;
-        } else if (isMyTurn) {
-          turnText.textContent = `دورك أنت (صوّب وسدد) • ${poolRuntime.matchParticipantsLabel}`;
-        } else {
-          const waiter = poolRuntime.matchType === 'ai'
-            ? 'دور الذكاء الاصطناعي...'
-            : `دور ${poolRuntime.inviterName && !poolRuntime.isLocalInviter ? poolRuntime.inviterName : 'الطرف الآخر'} — ممنوع التحكم حتى دورك`;
-          turnText.textContent = `${waiter} • ${poolRuntime.matchParticipantsLabel}`;
-        }
-      }
-
-      if (dot) {
-        dot.className = `w-3 h-3 rounded-full live-sync-pulse ${isMyTurn ? 'bg-emerald-400' : 'bg-amber-400'}`;
-      }
-
-      if (powerBar) {
-        powerBar.classList.toggle('opacity-45', !isMyTurn || poolRuntime.gameOver);
-        powerBar.classList.toggle('pointer-events-none', !isMyTurn || poolRuntime.gameOver);
-      }
-
-      if (angleWheel) {
-        angleWheel.classList.toggle('opacity-45', !isMyTurn || poolRuntime.gameOver);
-        angleWheel.classList.toggle('pointer-events-none', !isMyTurn || poolRuntime.gameOver);
-      }
-
-      if (aiBtn) {
-        aiBtn.classList.toggle('hidden', poolRuntime.matchType !== 'ai');
-      }
-    }
-
-    function resizePoolCanvas() {
-      const canvas = document.getElementById('poolCanvas');
-      if (!canvas) return;
-      const rect = canvas.getBoundingClientRect();
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const targetW = Math.max(320, Math.round((rect.width || 800) * dpr));
-      const targetH = Math.max(160, Math.round(targetW * 0.5));
-      if (canvas.width !== targetW || canvas.height !== targetH) {
-        canvas.width = targetW;
-        canvas.height = targetH;
-      }
-      drawPoolTable();
-    }
-
-    function getPockets() {
-      const left = RAIL_MARGIN;
-      const right = TABLE_LOGIC_W - RAIL_MARGIN;
-      const top = RAIL_MARGIN;
-      const bottom = TABLE_LOGIC_H - RAIL_MARGIN;
-      const midX = TABLE_LOGIC_W * 0.5;
-      return [
-        { x: left, y: top },
-        { x: midX, y: top - 4 },
-        { x: right, y: top },
-        { x: left, y: bottom },
-        { x: midX, y: bottom + 4 },
-        { x: right, y: bottom }
-      ];
-    }
-
-    // حساب مسار التصويب والانعكاس بدقة
-    function computeAimPreview(cueBall, angle) {
-      const dx = Math.cos(angle);
-      const dy = Math.sin(angle);
-      const left = RAIL_MARGIN + BALL_RADIUS;
-      const right = TABLE_LOGIC_W - RAIL_MARGIN - BALL_RADIUS;
-      const top = RAIL_MARGIN + BALL_RADIUS;
-      const bottom = TABLE_LOGIC_H - RAIL_MARGIN - BALL_RADIUS;
-
-      let minT = 950;
-      let hitWallNormal = null;
-
-      if (dx > 0.0001) {
-        const t = (right - cueBall.x) / dx;
-        if (t > 0 && t < minT) { minT = t; hitWallNormal = { x: -1, y: 0 }; }
-      } else if (dx < -0.0001) {
-        const t = (left - cueBall.x) / dx;
-        if (t > 0 && t < minT) { minT = t; hitWallNormal = { x: 1, y: 0 }; }
-      }
-
-      if (dy > 0.0001) {
-        const t = (bottom - cueBall.y) / dy;
-        if (t > 0 && t < minT) { minT = t; hitWallNormal = { x: 0, y: -1 }; }
-      } else if (dy < -0.0001) {
-        const t = (top - cueBall.y) / dy;
-        if (t > 0 && t < minT) { minT = t; hitWallNormal = { x: 0, y: 1 }; }
-      }
-
-      let hitBall = null;
-      const twoR = BALL_RADIUS * 2;
-      for (const b of poolRuntime.balls) {
-        if (b.pocketed || b.type === 'cue') continue;
-        const fx = b.x - cueBall.x;
-        const fy = b.y - cueBall.y;
-        const proj = fx * dx + fy * dy;
-        if (proj <= 0 || proj > minT) continue;
-        const perpSq = fx * fx + fy * fy - proj * proj;
-        const rSq = twoR * twoR;
-        if (perpSq < rSq) {
-          const back = Math.sqrt(Math.max(0, rSq - perpSq));
-          const tHit = proj - back;
-          if (tHit > 0 && tHit < minT) {
-            minT = tHit;
-            hitBall = b;
-            hitWallNormal = null;
-          }
-        }
-      }
-
-      const contactX = cueBall.x + dx * minT;
-      const contactY = cueBall.y + dy * minT;
-
-      let objAimEnd = null;
-      let cueDeflectEnd = null;
-
-      if (hitBall) {
-        const nx = (hitBall.x - contactX) / Math.max(0.001, Math.hypot(hitBall.x - contactX, hitBall.y - contactY));
-        const ny = (hitBall.y - contactY) / Math.max(0.001, Math.hypot(hitBall.x - contactX, hitBall.y - contactY));
-        objAimEnd = {
-          x: hitBall.x + nx * 135,
-          y: hitBall.y + ny * 135
-        };
-        const tx = -ny;
-        const ty = nx;
-        const dotT = dx * tx + dy * ty;
-        cueDeflectEnd = {
-          x: contactX + tx * dotT * 110,
-          y: contactY + ty * dotT * 110
-        };
-      } else if (hitWallNormal) {
-        const dot = dx * hitWallNormal.x + dy * hitWallNormal.y;
-        const rx = dx - 2 * dot * hitWallNormal.x;
-        const ry = dy - 2 * dot * hitWallNormal.y;
-        cueDeflectEnd = {
-          x: contactX + rx * 135,
-          y: contactY + ry * 135
-        };
-      }
-
-      return {
-        startX: cueBall.x,
-        startY: cueBall.y,
-        contactX,
-        contactY,
-        hitBall,
-        objAimEnd,
-        cueDeflectEnd
-      };
-    }
-
-    function drawSingleRotatingBall(ctx, b) {
-      if (b.pocketed) return;
-      ctx.save();
-      ctx.translate(b.x, b.y);
-
-      // ظل واقعي أسفل الكرة
-      ctx.beginPath();
-      ctx.arc(2.5, 3.5, BALL_RADIUS, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.36)';
-      ctx.fill();
-
-      if (b.type === 'cue') {
-        const grad = ctx.createRadialGradient(-4, -4, 2, 0, 0, BALL_RADIUS);
-        grad.addColorStop(0, '#ffffff');
-        grad.addColorStop(0.7, '#f1f5f9');
-        grad.addColorStop(1, '#cbd5e1');
-        ctx.beginPath();
-        ctx.arc(0, 0, BALL_RADIUS, 0, Math.PI * 2);
-        ctx.fillStyle = grad;
-        ctx.fill();
-        ctx.lineWidth = 1;
-        ctx.strokeStyle = 'rgba(15, 23, 42, 0.35)';
-        ctx.stroke();
-        ctx.restore();
-        return;
-      }
-
-      const pal = BALL_PALETTE[b.number] || { fill: '#f59e0b', stripe: false };
-
-      // قص داخل الكرة وتدوير السطح والرقم فعليًا حسب spinAngle
-      ctx.beginPath();
-      ctx.arc(0, 0, BALL_RADIUS, 0, Math.PI * 2);
-      ctx.clip();
-
-      ctx.save();
-      ctx.rotate(b.spinAngle || 0);
-
-      if (pal.stripe) {
-        ctx.fillStyle = '#f8fafc';
-        ctx.fillRect(-BALL_RADIUS * 1.4, -BALL_RADIUS * 1.4, BALL_RADIUS * 2.8, BALL_RADIUS * 2.8);
-        ctx.fillStyle = pal.fill;
-        ctx.fillRect(-BALL_RADIUS * 1.4, -BALL_RADIUS * 0.56, BALL_RADIUS * 2.8, BALL_RADIUS * 1.12);
-      } else {
-        ctx.fillStyle = pal.fill;
-        ctx.fillRect(-BALL_RADIUS * 1.4, -BALL_RADIUS * 1.4, BALL_RADIUS * 2.8, BALL_RADIUS * 2.8);
-      }
-
-      // دائرة الرقم تدور مع دوران الكرة (لا تبقى مثبتة في الأعلى)
-      const badgeShiftX = Math.sin(b.spinAngle || 0) * (BALL_RADIUS * 0.45);
-      const badgeShiftY = Math.cos(b.spinAngle || 0) * (BALL_RADIUS * 0.38);
-
-      ctx.beginPath();
-      ctx.arc(badgeShiftX, badgeShiftY, BALL_RADIUS * 0.48, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
-      ctx.fill();
-
-      ctx.fillStyle = '#0f172a';
-      ctx.font = '800 9.5px Cairo, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(String(b.number), badgeShiftX, badgeShiftY + 0.5);
-
-      ctx.restore();
-
-      // إضاءة كروية ثلاثية الأبعاد بعد الدوران
-      const shade = ctx.createRadialGradient(-4.5, -4.5, 2, 0, 0, BALL_RADIUS);
-      shade.addColorStop(0, 'rgba(255, 255, 255, 0.42)');
-      shade.addColorStop(0.55, 'rgba(255, 255, 255, 0.03)');
-      shade.addColorStop(1, 'rgba(0, 0, 0, 0.45)');
-      ctx.beginPath();
-      ctx.arc(0, 0, BALL_RADIUS, 0, Math.PI * 2);
-      ctx.fillStyle = shade;
-      ctx.fill();
-
-      ctx.restore();
-    }
-
-    function drawPoolTable() {
-      const canvas = document.getElementById('poolCanvas');
-      if (!canvas) return;
-      const ctx = canvas.getContext('2d');
-      const scaleX = canvas.width / TABLE_LOGIC_W;
-      const scaleY = canvas.height / TABLE_LOGIC_H;
-
-      ctx.save();
-      ctx.scale(scaleX, scaleY);
-
-      // 1. الإطار الخشبي الخارجي
-      const woodGrad = ctx.createLinearGradient(0, 0, TABLE_LOGIC_W, TABLE_LOGIC_H);
-      woodGrad.addColorStop(0, '#854d0e');
-      woodGrad.addColorStop(0.5, '#a16207');
-      woodGrad.addColorStop(1, '#713f12');
-      ctx.fillStyle = woodGrad;
-      ctx.fillRect(0, 0, TABLE_LOGIC_W, TABLE_LOGIC_H);
-
-      // مسامير زخرفية على الإطار الخشبي
-      const studs = [
-        [24, 24], [TABLE_LOGIC_W * 0.5, 22], [TABLE_LOGIC_W - 24, 24],
-        [24, TABLE_LOGIC_H * 0.5], [TABLE_LOGIC_W - 24, TABLE_LOGIC_H * 0.5],
-        [24, TABLE_LOGIC_H - 24], [TABLE_LOGIC_W * 0.5, TABLE_LOGIC_H - 22], [TABLE_LOGIC_W - 24, TABLE_LOGIC_H - 24]
-      ];
-      studs.forEach(([sx, sy]) => {
-        ctx.beginPath();
-        ctx.arc(sx, sy, 4.5, 0, Math.PI * 2);
-        ctx.fillStyle = '#fde047';
-        ctx.fill();
-        ctx.strokeStyle = '#422006';
-        ctx.lineWidth = 1;
-        ctx.stroke();
-      });
-
-      // 2. الجوخ الأخضر
-      const feltGrad = ctx.createRadialGradient(
-        TABLE_LOGIC_W * 0.45,
-        TABLE_LOGIC_H * 0.5,
-        35,
-        TABLE_LOGIC_W * 0.5,
-        TABLE_LOGIC_H * 0.5,
-        TABLE_LOGIC_W * 0.58
-      );
-      feltGrad.addColorStop(0, '#16a34a');
-      feltGrad.addColorStop(0.65, '#15803d');
-      feltGrad.addColorStop(1, '#14532d');
-
-      ctx.fillStyle = feltGrad;
-      ctx.fillRect(
-        RAIL_MARGIN - 12,
-        RAIL_MARGIN - 12,
-        TABLE_LOGIC_W - (RAIL_MARGIN - 12) * 2,
-        TABLE_LOGIC_H - (RAIL_MARGIN - 12) * 2
-      );
-
-      // 3. الحواف الداخلية والجيوب الستة
-      ctx.strokeStyle = '#22c55e';
-      ctx.lineWidth = 4;
-      ctx.strokeRect(
-        RAIL_MARGIN - 10,
-        RAIL_MARGIN - 10,
-        TABLE_LOGIC_W - (RAIL_MARGIN - 10) * 2,
-        TABLE_LOGIC_H - (RAIL_MARGIN - 10) * 2
-      );
-
-      getPockets().forEach(p => {
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, POCKET_RADIUS + 4, 0, Math.PI * 2);
-        ctx.fillStyle = '#cbd5e1';
-        ctx.fill();
-
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, POCKET_RADIUS, 0, Math.PI * 2);
-        ctx.fillStyle = '#050811';
-        ctx.fill();
-      });
-
-      // 4. الكرات الدوارة
-      for (const b of poolRuntime.balls) {
-        drawSingleRotatingBall(ctx, b);
-      }
-
-      // 5. مؤشر التصويب والانعكاس (حلقة مفرغة بيضاء عند نقطة التلامس)
-      const cueBall = poolRuntime.balls.find(b => b.type === 'cue' && !b.pocketed);
-      if (cueBall && !poolRuntime.isAnimating && !poolRuntime.gameOver && (poolRuntime.turn === 'human' || poolRuntime.matchType !== 'ai')) {
-        const aim = computeAimPreview(cueBall, poolRuntime.cueAngle);
-
-        ctx.save();
-        ctx.lineCap = 'round';
-
-        // خط التصويب الرئيسي
-        ctx.beginPath();
-        ctx.moveTo(aim.startX, aim.startY);
-        ctx.lineTo(aim.contactX, aim.contactY);
-        ctx.strokeStyle = 'rgba(15, 23, 42, 0.72)';
-        ctx.lineWidth = 5;
-        ctx.stroke();
-
-        ctx.beginPath();
-        ctx.moveTo(aim.startX, aim.startY);
-        ctx.lineTo(aim.contactX, aim.contactY);
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 2.4;
-        ctx.stroke();
-
-        // مسار الكرة الهدف أو الانعكاس
-        if (aim.objAimEnd) {
-          ctx.beginPath();
-          ctx.moveTo(aim.contactX, aim.contactY);
-          ctx.lineTo(aim.objAimEnd.x, aim.objAimEnd.y);
-          ctx.strokeStyle = 'rgba(15, 23, 42, 0.65)';
-          ctx.lineWidth = 4.2;
-          ctx.stroke();
-
-          ctx.beginPath();
-          ctx.moveTo(aim.contactX, aim.contactY);
-          ctx.lineTo(aim.objAimEnd.x, aim.objAimEnd.y);
-          ctx.strokeStyle = '#f8fafc';
-          ctx.lineWidth = 2;
-          ctx.stroke();
-        }
-
-        if (aim.cueDeflectEnd) {
-          ctx.beginPath();
-          ctx.moveTo(aim.contactX, aim.contactY);
-          ctx.lineTo(aim.cueDeflectEnd.x, aim.cueDeflectEnd.y);
-          ctx.strokeStyle = 'rgba(15, 23, 42, 0.65)';
-          ctx.lineWidth = 4.2;
-          ctx.stroke();
-
-          ctx.beginPath();
-          ctx.moveTo(aim.contactX, aim.contactY);
-          ctx.lineTo(aim.cueDeflectEnd.x, aim.cueDeflectEnd.y);
-          ctx.strokeStyle = '#ffffff';
-          ctx.lineWidth = 2;
-          ctx.stroke();
-        }
-
-        // الحلقة البيضاء المفرغة عند نقطة التصادم
-        ctx.beginPath();
-        ctx.arc(aim.contactX, aim.contactY, BALL_RADIUS + 4, 0, Math.PI * 2);
-        ctx.strokeStyle = 'rgba(15, 23, 42, 0.85)';
-        ctx.lineWidth = 5.5;
-        ctx.stroke();
-
-        ctx.beginPath();
-        ctx.arc(aim.contactX, aim.contactY, BALL_RADIUS + 4, 0, Math.PI * 2);
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 2.8;
-        ctx.stroke();
-
-        // عصا البلياردو خلف الكرة البيضاء وتتراجع مع قوة السحب
-        const pullBack = 14 + (poolRuntime.shotPower / 100) * 68;
-        const cosA = Math.cos(poolRuntime.cueAngle);
-        const sinA = Math.sin(poolRuntime.cueAngle);
-        const tipX = cueBall.x - cosA * pullBack;
-        const tipY = cueBall.y - sinA * pullBack;
-        const buttX = cueBall.x - cosA * (pullBack + 210);
-        const buttY = cueBall.y - sinA * (pullBack + 210);
-
-        ctx.beginPath();
-        ctx.moveTo(tipX, tipY);
-        ctx.lineTo(buttX, buttY);
-        ctx.strokeStyle = '#d97706';
-        ctx.lineWidth = 6.5;
-        ctx.stroke();
-
-        ctx.beginPath();
-        ctx.moveTo(tipX, tipY);
-        ctx.lineTo(buttX, buttY);
-        ctx.strokeStyle = '#fde68a';
-        ctx.lineWidth = 2.2;
-        ctx.stroke();
-
-        ctx.restore();
-      }
-
-      ctx.restore();
-    }
-
-    function launchCueBallWithPower(powerPct, fromRemote) {
-      if (poolRuntime.isAnimating || poolRuntime.gameOver) return;
-      const cueBall = poolRuntime.balls.find(b => b.type === 'cue');
-      if (!cueBall) return;
-
-      if (cueBall.pocketed) {
-        cueBall.pocketed = false;
-        cueBall.x = TABLE_LOGIC_W * 0.27;
-        cueBall.y = TABLE_LOGIC_H * 0.5;
-        cueBall.vx = 0;
-        cueBall.vy = 0;
-      }
-
-      const clampedPower = Math.max(4, Math.min(100, powerPct));
-      // تسديد قوي ومباشر
-      const speed = (clampedPower / 100) * 26.5;
-      cueBall.vx = Math.cos(poolRuntime.cueAngle) * speed;
-      cueBall.vy = Math.sin(poolRuntime.cueAngle) * speed;
-
-      poolRuntime.isAnimating = true;
-      poolRuntime.shotPocketed = [];
-      poolRuntime.shotFirstHit = null;
-      poolRuntime.shotRailHit = false;
-      poolRuntime.shotPower = 0;
-      updatePowerBarUI();
-
-      if (!fromRemote) {
-        broadcastRealtimeEnvelope({
-          type: 'POOL_SHOT',
-          shot: {
-            angle: poolRuntime.cueAngle,
-            power: clampedPower,
-            shooterTurn: poolRuntime.turn
-          }
-        });
-      }
-
-      stepPoolPhysicsLoop();
-    }
-
-    function stepPoolPhysicsLoop() {
-      const pockets = getPockets();
-      const left = RAIL_MARGIN + BALL_RADIUS;
-      const right = TABLE_LOGIC_W - RAIL_MARGIN - BALL_RADIUS;
-      const top = RAIL_MARGIN + BALL_RADIUS;
-      const bottom = TABLE_LOGIC_H - RAIL_MARGIN - BALL_RADIUS;
-
-      const subSteps = 4;
-      for (let s = 0; s < subSteps; s++) {
-        for (const b of poolRuntime.balls) {
-          if (b.pocketed) continue;
-          b.x += b.vx / subSteps;
-          b.y += b.vy / subSteps;
-          b.targetX = b.x;
-          b.targetY = b.y;
-
-          const spd = Math.hypot(b.vx, b.vy);
-          if (spd > 0.02) {
-            b.spinAngle = (b.spinAngle + (spd / BALL_RADIUS) * (0.22 / subSteps)) % (Math.PI * 2);
-          }
-
-          // سقوط في الجيوب
-          for (const p of pockets) {
-            if (Math.hypot(b.x - p.x, b.y - p.y) < POCKET_RADIUS * 0.92) {
-              b.pocketed = true;
-              b.vx = 0;
-              b.vy = 0;
-              poolRuntime.shotPocketed.push(b);
-              break;
-            }
-          }
-          if (b.pocketed) continue;
-
-          // اصطدام بالوسادات
-          if (b.x < left) {
-            b.x = left;
-            b.vx = Math.abs(b.vx) * 0.88;
-            poolRuntime.shotRailHit = true;
-          } else if (b.x > right) {
-            b.x = right;
-            b.vx = -Math.abs(b.vx) * 0.88;
-            poolRuntime.shotRailHit = true;
-          }
-
-          if (b.y < top) {
-            b.y = top;
-            b.vy = Math.abs(b.vy) * 0.88;
-            poolRuntime.shotRailHit = true;
-          } else if (b.y > bottom) {
-            b.y = bottom;
-            b.vy = -Math.abs(b.vy) * 0.88;
-            poolRuntime.shotRailHit = true;
-          }
-        }
-
-        // تصادم الكرات ببعضها
-        const minDist = BALL_RADIUS * 2;
-        for (let i = 0; i < poolRuntime.balls.length; i++) {
-          const a = poolRuntime.balls[i];
-          if (a.pocketed) continue;
-          for (let j = i + 1; j < poolRuntime.balls.length; j++) {
-            const b = poolRuntime.balls[j];
-            if (b.pocketed) continue;
-            const dx = b.x - a.x;
-            const dy = b.y - a.y;
-            const dist = Math.hypot(dx, dy);
-            if (dist > 0.0001 && dist < minDist) {
-              const nx = dx / dist;
-              const ny = dy / dist;
-              const overlap = (minDist - dist) * 0.5;
-              a.x -= nx * overlap;
-              a.y -= ny * overlap;
-              b.x += nx * overlap;
-              b.y += ny * overlap;
-
-              if (!poolRuntime.shotFirstHit) {
-                if (a.type === 'cue') poolRuntime.shotFirstHit = b;
-                else if (b.type === 'cue') poolRuntime.shotFirstHit = a;
-              }
-
-              const rvx = b.vx - a.vx;
-              const rvy = b.vy - a.vy;
-              const velAlongNormal = rvx * nx + rvy * ny;
-              if (velAlongNormal < 0) {
-                const impulse = -0.94 * velAlongNormal * 0.5;
-                a.vx -= impulse * nx;
-                a.vy -= impulse * ny;
-                b.vx += impulse * nx;
-                b.vy += impulse * ny;
-              }
-            }
-          }
-        }
-      }
-
-      // احتكاك ناعم وإيقاف السرعات الصغيرة
-      let anyMoving = false;
-      for (const b of poolRuntime.balls) {
-        if (b.pocketed) continue;
-        b.vx *= 0.986;
-        b.vy *= 0.986;
-        if (Math.hypot(b.vx, b.vy) < 0.09) {
-          b.vx = 0;
-          b.vy = 0;
-        } else {
-          anyMoving = true;
-        }
-      }
-
-      drawPoolTable();
-      pushLivePoolSnapshotNow(false);
-
-      if (anyMoving) {
-        poolRuntime.animFrameId = requestAnimationFrame(stepPoolPhysicsLoop);
-      } else {
-        poolRuntime.isAnimating = false;
-        evaluateTurnOutcomeAfterStop();
-        pushLivePoolSnapshotNow(true);
-      }
-    }
-
-    function evaluateTurnOutcomeAfterStop() {
-      const shooterWasHuman = poolRuntime.turn === 'human';
-      const pocketedNonCue = poolRuntime.shotPocketed.filter(b => b.type !== 'cue');
-      const cuePocketed = poolRuntime.shotPocketed.some(b => b.type === 'cue');
-      const eightPocketed = pocketedNonCue.some(b => b.type === 'eight');
-
-      // تحديد المجموعات عند أول كرة تسقط بشكل قانوني
-      if (!poolRuntime.humanGroup && !poolRuntime.opponentGroup && pocketedNonCue.length > 0 && !cuePocketed) {
-        const firstType = pocketedNonCue[0].type;
-        if (firstType === 'solid' || firstType === 'stripe') {
-          if (shooterWasHuman) {
-            poolRuntime.humanGroup = firstType;
-            poolRuntime.opponentGroup = firstType === 'solid' ? 'stripe' : 'solid';
-          } else {
-            poolRuntime.opponentGroup = firstType;
-            poolRuntime.humanGroup = firstType === 'solid' ? 'stripe' : 'solid';
-          }
-        }
-      }
-
-      if (eightPocketed) {
-        poolRuntime.gameOver = true;
-        const winMsg = shooterWasHuman
-          ? 'مبروك! سقطت الكرة 8 وفزت بالمباراة.'
-          : 'انتهت المباراة — سقطت الكرة 8 لصالح الطرف الآخر.';
-        setPoolRuleAlert(winMsg);
-        updatePoolTurnUI();
-        return;
-      }
-
-      const shooterGroup = shooterWasHuman ? poolRuntime.humanGroup : poolRuntime.opponentGroup;
-      const legalPocketed = shooterGroup
-        ? pocketedNonCue.some(b => b.type === shooterGroup)
-        : pocketedNonCue.length > 0;
-
-      if (cuePocketed) {
-        const cueBall = poolRuntime.balls.find(b => b.type === 'cue');
-        if (cueBall) {
-          cueBall.pocketed = false;
-          cueBall.x = TABLE_LOGIC_W * 0.27;
-          cueBall.y = TABLE_LOGIC_H * 0.5;
-          cueBall.targetX = cueBall.x;
-          cueBall.targetY = cueBall.y;
-          cueBall.vx = 0;
-          cueBall.vy = 0;
-        }
-        poolRuntime.turn = shooterWasHuman ? 'opponent' : 'human';
-        setPoolRuleAlert('خطأ (سقوط الكرة البيضاء) — انتقل الدور للطرف الآخر.');
-      } else if (legalPocketed) {
-        poolRuntime.turn = shooterWasHuman ? 'human' : 'opponent';
-        setPoolRuleAlert(shooterWasHuman ? 'رمية ناجحة! استمر في دورك.' : 'سقطت كرة للمنافس — استمر في دوره.');
-      } else {
-        poolRuntime.turn = shooterWasHuman ? 'opponent' : 'human';
-        setPoolRuleAlert(
-          poolRuntime.turn === 'human'
-            ? 'انتقل الدور إليك — صوّب وسدد الآن.'
-            : 'انتقل الدور للطرف الآخر — انتظر حتى يحين دورك.'
-        );
-      }
-
-      updatePoolTurnUI();
-      drawPoolTable();
-
-      if (poolRuntime.matchType === 'ai' && poolRuntime.turn === 'opponent' && !poolRuntime.gameOver) {
-        setTimeout(() => runAiTurnShot(), 650);
-      }
-    }
-
-    function runAiTurnShot() {
-      if (!poolRuntime.inTable || poolRuntime.matchType !== 'ai' || poolRuntime.turn !== 'opponent' || poolRuntime.isAnimating || poolRuntime.gameOver) {
-        return;
-      }
-      const cueBall = poolRuntime.balls.find(b => b.type === 'cue' && !b.pocketed);
-      const targets = poolRuntime.balls.filter(b => !b.pocketed && b.type !== 'cue');
-      if (!cueBall || targets.length === 0) return;
-
-      const chosen = targets[Math.floor(Math.random() * targets.length)];
-      let angle = Math.atan2(chosen.y - cueBall.y, chosen.x - cueBall.x);
-      const jitter = poolRuntime.aiDifficulty === 'hard' ? 0.03 : poolRuntime.aiDifficulty === 'easy' ? 0.24 : 0.11;
-      angle += (Math.random() - 0.5) * jitter;
-      poolRuntime.cueAngle = angle;
-      updateAngleReadoutUI();
-
-      const power = poolRuntime.aiDifficulty === 'hard' ? 76 : poolRuntime.aiDifficulty === 'easy' ? 48 : 62;
-      launchCueBallWithPower(power, false);
-    }
-
+// ... existing code ... -->
     // مزامنة فورية بدون لاق وتنعيم حركة الكرات في الشاشة الأخرى
     function pushLivePoolSnapshotNow(force) {
       if (!poolRuntime.inTable) return;
       const now = performance.now();
-      if (!force && now - poolRuntime.lastPushTs < 20) return;
+      if (!force && now - poolRuntime.lastPushTs < 45) return;
       poolRuntime.lastPushTs = now;
 
       broadcastRealtimeEnvelope({
@@ -2602,342 +1194,1516 @@
       });
     }
 
-    function applyRemotePoolState(remote) {
-      if (!remote || !poolRuntime.inTable) return;
-
-      // عكس اتجاه الدور بين اللاعبين المحلي والمرسل بدقة
-      if (remote.turn === 'human') {
-        poolRuntime.turn = 'opponent';
-      } else if (remote.turn === 'opponent') {
-        poolRuntime.turn = 'human';
+    function applyRemotePoolState(remoteState) {
+      if (!remoteState || !poolRuntime.inTable) return;
+      const flippedTurn = remoteState.turn === 'human' ? 'opponent' : 'human';
+      if (!poolRuntime.isAnimating) {
+        poolRuntime.turn = flippedTurn;
+        poolRuntime.cueAngle = Number(remoteState.cueAngle ?? poolRuntime.cueAngle);
+        poolRuntime.shotPower = Number(remoteState.shotPower ?? 0);
+        poolRuntime.humanGroup = remoteState.opponentGroup || null;
+        poolRuntime.opponentGroup = remoteState.humanGroup || null;
+        poolRuntime.gameOver = Boolean(remoteState.gameOver);
+        updatePowerBarVisuals();
+        updatePoolHudDisplay();
       }
 
-      if (remote.humanGroup || remote.opponentGroup) {
-        poolRuntime.humanGroup = remote.opponentGroup || poolRuntime.humanGroup;
-        poolRuntime.opponentGroup = remote.humanGroup || poolRuntime.opponentGroup;
-      }
-
-      poolRuntime.cueAngle = typeof remote.cueAngle === 'number' ? remote.cueAngle : poolRuntime.cueAngle;
-      poolRuntime.shotPower = typeof remote.shotPower === 'number' ? remote.shotPower : poolRuntime.shotPower;
-      poolRuntime.gameOver = Boolean(remote.gameOver);
-
-      if (Array.isArray(remote.balls)) {
-        for (const rb of remote.balls) {
-          const localB = poolRuntime.balls.find(b => b.id === rb.id);
-          if (!localB) continue;
-          localB.pocketed = Boolean(rb.pocketed);
-          localB.vx = rb.vx || 0;
-          localB.vy = rb.vy || 0;
-          localB.spinAngle = typeof rb.spinAngle === 'number' ? rb.spinAngle : localB.spinAngle;
-          localB.targetX = rb.x;
-          localB.targetY = rb.y;
-          // إذا كان الفارق كبيرًا أو في بداية الحركة نُقرّب بسرعة لمنع اللاج
-          if (Math.hypot(rb.x - localB.x, rb.y - localB.y) > 45) {
-            localB.x = rb.x;
-            localB.y = rb.y;
+      if (Array.isArray(remoteState.balls)) {
+        for (const rb of remoteState.balls) {
+          const localBall = poolRuntime.balls.find(b => b.id === rb.id);
+          if (localBall) {
+            localBall.targetX = rb.x;
+            localBall.targetY = rb.y;
+            localBall.vx = rb.vx;
+            localBall.vy = rb.vy;
+            localBall.spinAngle = rb.spinAngle || 0;
+            localBall.pocketed = Boolean(rb.pocketed);
+            if (!poolRuntime.isAnimating) {
+              localBall.x = rb.x;
+              localBall.y = rb.y;
+            }
           }
         }
       }
-
-      updatePowerBarUI();
-      updateAngleReadoutUI();
-      updatePoolTurnUI();
-      drawPoolTable();
     }
 
     function applyRemotePoolShot(shot) {
       if (!shot || !poolRuntime.inTable) return;
-      if (typeof shot.angle === 'number') {
-        poolRuntime.cueAngle = shot.angle;
-        updateAngleReadoutUI();
+      const cueBall = poolRuntime.balls.find(b => b.id === 0);
+      if (!cueBall) return;
+      cueBall.pocketed = false;
+      if (typeof shot.cueX === 'number' && typeof shot.cueY === 'number') {
+        cueBall.x = shot.cueX;
+        cueBall.y = shot.cueY;
       }
-      // الطرف الآخر هو من سدد الآن
+      poolRuntime.cueAngle = Number(shot.angle || 0);
+      poolRuntime.shotPower = Number(shot.power || 0);
       poolRuntime.turn = 'opponent';
-      updatePoolTurnUI();
-      if (!poolRuntime.isAnimating && typeof shot.power === 'number') {
-        launchCueBallWithPower(shot.power, true);
+      updatePoolHudDisplay();
+      executeCueShot(poolRuntime.cueAngle, poolRuntime.shotPower, true);
+    }
+
+    // =========================================================================
+    // 7. منطق وحركة طاولة البلياردو (الفيزياء والدوران ومؤشر التصويب)
+    // =========================================================================
+    const TABLE_W = 960;
+    const TABLE_H = 480;
+    const RAIL = 44;
+    const BALL_R = 13.5;
+    const POCKET_R = 23;
+
+    const POCKETS = [
+      { x: RAIL + 4, y: RAIL + 4 },
+      { x: TABLE_W / 2, y: RAIL - 2 },
+      { x: TABLE_W - RAIL - 4, y: RAIL + 4 },
+      { x: RAIL + 4, y: TABLE_H - RAIL - 4 },
+      { x: TABLE_W / 2, y: TABLE_H - RAIL + 2 },
+      { x: TABLE_W - RAIL - 4, y: TABLE_H - RAIL - 4 }
+    ];
+
+    const BALL_STYLES = {
+      0:  { color: '#f8fafc', stripe: false },
+      1:  { color: '#facc15', stripe: false },
+      2:  { color: '#2563eb', stripe: false },
+      3:  { color: '#dc2626', stripe: false },
+      4:  { color: '#7c3aed', stripe: false },
+      5:  { color: '#f97316', stripe: false },
+      6:  { color: '#16a34a', stripe: false },
+      7:  { color: '#991b1b', stripe: false },
+      8:  { color: '#111827', stripe: false },
+      9:  { color: '#facc15', stripe: true },
+      10: { color: '#2563eb', stripe: true },
+      11: { color: '#dc2626', stripe: true },
+      12: { color: '#7c3aed', stripe: true },
+      13: { color: '#f97316', stripe: true },
+      14: { color: '#16a34a', stripe: true },
+      15: { color: '#991b1b', stripe: true }
+    };
+
+    const poolRuntime = {
+      inTable: false,
+      matchType: 'ai',
+      aiDifficulty: 'medium',
+      matchParticipantsLabel: '',
+      inviterName: '',
+      isLocalInviter: true,
+      turn: 'human',
+      humanGroup: null,
+      opponentGroup: null,
+      cueAngle: Math.PI,
+      shotPower: 0,
+      isAnimating: false,
+      gameOver: false,
+      balls: [],
+      pocketedThisTurn: [],
+      lastPushTs: 0,
+      aiShotScheduled: false
+    };
+
+    function createInitialRackBalls() {
+      const balls = [];
+      balls.push({
+        id: 0,
+        x: TABLE_W * 0.26,
+        y: TABLE_H * 0.5,
+        vx: 0,
+        vy: 0,
+        spinAngle: 0,
+        spinAxis: 0,
+        pocketed: false
+      });
+
+      const apexX = TABLE_W * 0.72;
+      const apexY = TABLE_H * 0.5;
+      const rowSpacing = BALL_R * 1.78;
+      const colSpacing = BALL_R * 2.04;
+      const rackOrder = [1, 9, 2, 10, 8, 3, 11, 4, 12, 5, 13, 6, 14, 7, 15];
+      let idx = 0;
+
+      for (let col = 0; col < 5; col++) {
+        const countInCol = col + 1;
+        const startY = apexY - ((countInCol - 1) * colSpacing) / 2;
+        for (let row = 0; row < countInCol; row++) {
+          const id = rackOrder[idx++];
+          balls.push({
+            id,
+            x: apexX + col * rowSpacing,
+            y: startY + row * colSpacing,
+            vx: 0,
+            vy: 0,
+            spinAngle: 0.4,
+            spinAxis: (id * 0.7) % (Math.PI * 2),
+            pocketed: false
+          });
+        }
+      }
+      return balls;
+    }
+
+    function resetPoolBallsAndState(keepMode) {
+      poolRuntime.balls = createInitialRackBalls();
+      poolRuntime.humanGroup = null;
+      poolRuntime.opponentGroup = null;
+      poolRuntime.cueAngle = 0;
+      poolRuntime.shotPower = 0;
+      poolRuntime.isAnimating = false;
+      poolRuntime.gameOver = false;
+      poolRuntime.pocketedThisTurn = [];
+      poolRuntime.aiShotScheduled = false;
+      if (!keepMode) {
+        poolRuntime.turn = 'human';
+      }
+      updatePowerBarVisuals();
+      updatePoolHudDisplay();
+    }
+
+    function showPoolTableView() {
+      poolRuntime.inTable = true;
+      document.getElementById('gamesHubGrid').classList.add('hidden');
+      document.getElementById('poolModeSelectorView').classList.add('hidden');
+      document.getElementById('poolTableView').classList.remove('hidden');
+
+      const manualAiBtn = document.getElementById('manualOpponentShotBtn');
+      if (manualAiBtn) {
+        manualAiBtn.classList.toggle('hidden', poolRuntime.matchType !== 'ai');
+      }
+      resizePoolCanvas();
+      updatePoolHudDisplay();
+      renderTableInlineChat();
+    }
+
+    function setPoolRuleAlert(text) {
+      const box = document.getElementById('poolRuleAlertBox');
+      if (box) box.textContent = text;
+    }
+
+    function updatePoolHudDisplay() {
+      const turnText = document.getElementById('poolTurnStatusText');
+      const turnDot = document.getElementById('poolTurnIndicatorDot');
+      const myGroupEl = document.getElementById('myBallGroupBadge');
+      const rivalGroupEl = document.getElementById('rivalBallGroupBadge');
+      const angleEl = document.getElementById('angleReadoutText');
+      const powerEl = document.getElementById('powerReadoutText');
+
+      const isMyTurn = poolRuntime.turn === 'human' && !poolRuntime.gameOver;
+      if (turnText) {
+        if (poolRuntime.gameOver) {
+          turnText.textContent = 'انتهت المباراة';
+        } else if (isMyTurn) {
+          turnText.textContent = `دورك أنت (${appState.currentMember || 'اللاعب'})`;
+        } else {
+          turnText.textContent = poolRuntime.matchType === 'ai'
+            ? 'دور الذكاء الاصطناعي...'
+            : `دور المنافس (${poolRuntime.inviterName && !poolRuntime.isLocalInviter ? poolRuntime.inviterName : 'الخصم'})`;
+        }
+      }
+
+      if (turnDot) {
+        turnDot.className = `w-3 h-3 rounded-full live-sync-pulse ${isMyTurn ? 'bg-emerald-400' : 'bg-rose-400'}`;
+      }
+
+      const mapGroupLabel = (g) => {
+        if (g === 'solids') return 'كاملة (1-7)';
+        if (g === 'stripes') return 'مخططة (9-15)';
+        return 'لم تُحدد';
+      };
+
+      if (myGroupEl) myGroupEl.textContent = mapGroupLabel(poolRuntime.humanGroup);
+      if (rivalGroupEl) rivalGroupEl.textContent = mapGroupLabel(poolRuntime.opponentGroup);
+
+      const deg = (((poolRuntime.cueAngle * 180) / Math.PI) % 360 + 360) % 360;
+      if (angleEl) angleEl.textContent = `${deg.toFixed(1)}°`;
+      if (powerEl) powerEl.textContent = `${Math.round(poolRuntime.shotPower * 100)}%`;
+    }
+
+    function updatePowerBarVisuals() {
+      const pct = Math.max(0, Math.min(100, Math.round(poolRuntime.shotPower * 100)));
+      const fill = document.getElementById('powerSlotFill');
+      const handle = document.getElementById('powerCueHandle');
+      const bottomTxt = document.getElementById('powerBottomPercent');
+      if (fill) fill.style.height = `${pct}%`;
+      if (handle) handle.style.top = `${pct}%`;
+      if (bottomTxt) bottomTxt.textContent = `${pct}%`;
+      updatePoolHudDisplay();
+    }
+
+    function executeCueShot(angle, powerRatio, fromRemote) {
+      if (poolRuntime.isAnimating || poolRuntime.gameOver) return;
+      const clampedPower = Math.max(0.06, Math.min(1, powerRatio));
+      const cueBall = poolRuntime.balls.find(b => b.id === 0);
+      if (!cueBall) return;
+
+      if (cueBall.pocketed) {
+        cueBall.pocketed = false;
+        cueBall.x = TABLE_W * 0.26;
+        cueBall.y = TABLE_H * 0.5;
+      }
+
+      const maxSpeed = 32;
+      const speed = clampedPower * maxSpeed;
+      cueBall.vx = Math.cos(angle) * speed;
+      cueBall.vy = Math.sin(angle) * speed;
+      cueBall.spinAxis = angle;
+      poolRuntime.isAnimating = true;
+      poolRuntime.pocketedThisTurn = [];
+      poolRuntime.shotPower = 0;
+      updatePowerBarVisuals();
+
+      if (!fromRemote && poolRuntime.matchType !== 'ai') {
+        broadcastRealtimeEnvelope({
+          type: 'POOL_SHOT',
+          shot: {
+            angle,
+            power: clampedPower,
+            cueX: cueBall.x,
+            cueY: cueBall.y
+          }
+        });
       }
     }
 
-    function startSmoothMirrorRenderLoop() {
-      if (poolRuntime.smoothLoopId) return;
-      const tick = () => {
-        if (poolRuntime.inTable && !poolRuntime.isAnimating) {
-          let moved = false;
+    function triggerAiShotIfNeeded() {
+      if (poolRuntime.matchType !== 'ai' || poolRuntime.turn !== 'opponent' || poolRuntime.isAnimating || poolRuntime.gameOver) return;
+      if (poolRuntime.aiShotScheduled) return;
+      poolRuntime.aiShotScheduled = true;
+
+      setTimeout(() => {
+        poolRuntime.aiShotScheduled = false;
+        if (poolRuntime.turn !== 'opponent' || poolRuntime.isAnimating || poolRuntime.gameOver) return;
+
+        const cueBall = poolRuntime.balls.find(b => b.id === 0);
+        if (!cueBall) return;
+        const candidates = poolRuntime.balls.filter(b => !b.pocketed && b.id !== 0 && b.id !== 8);
+        const target = candidates[0] || poolRuntime.balls.find(b => !b.pocketed && b.id === 8);
+        if (!target) return;
+
+        const baseAngle = Math.atan2(target.y - cueBall.y, target.x - cueBall.x);
+        const jitter = poolRuntime.aiDifficulty === 'easy' ? 0.14 : poolRuntime.aiDifficulty === 'medium' ? 0.06 : 0.015;
+        const shotAngle = baseAngle + (Math.random() - 0.5) * jitter;
+        const power = poolRuntime.aiDifficulty === 'hard' ? 0.78 : 0.62;
+        poolRuntime.cueAngle = shotAngle;
+        executeCueShot(shotAngle, power, true);
+      }, 850);
+    }
+
+    function stepPoolPhysics() {
+      if (!poolRuntime.inTable) return;
+
+      if (!poolRuntime.isAnimating) {
+        if (poolRuntime.matchType !== 'ai' && poolRuntime.turn === 'opponent') {
           for (const b of poolRuntime.balls) {
-            if (b.pocketed) continue;
             if (typeof b.targetX === 'number' && typeof b.targetY === 'number') {
-              const dx = b.targetX - b.x;
-              const dy = b.targetY - b.y;
-              const d = Math.hypot(dx, dy);
-              if (d > 0.1) {
-                b.x += dx * 0.48;
-                b.y += dy * 0.48;
-                b.spinAngle = (b.spinAngle + d * 0.038) % (Math.PI * 2);
-                moved = true;
-              } else {
-                b.x = b.targetX;
-                b.y = b.targetY;
+              b.x += (b.targetX - b.x) * 0.45;
+              b.y += (b.targetY - b.y) * 0.45;
+            }
+          }
+        }
+        return;
+      }
+
+      const subSteps = 4;
+      const friction = Math.pow(0.986, 1 / subSteps);
+      const minX = RAIL + BALL_R;
+      const maxX = TABLE_W - RAIL - BALL_R;
+      const minY = RAIL + BALL_R;
+      const maxY = TABLE_H - RAIL - BALL_R;
+
+      for (let step = 0; step < subSteps; step++) {
+        for (const b of poolRuntime.balls) {
+          if (b.pocketed) continue;
+          b.x += b.vx / subSteps;
+          b.y += b.vy / subSteps;
+
+          const speed = Math.hypot(b.vx, b.vy);
+          if (speed > 0.02) {
+            b.spinAngle = (b.spinAngle + (speed / BALL_R) / subSteps) % (Math.PI * 2);
+            b.spinAxis = Math.atan2(b.vy, b.vx);
+          }
+
+          b.vx *= friction;
+          b.vy *= friction;
+
+          // فحص الجيوب
+          for (const p of POCKETS) {
+            if (Math.hypot(b.x - p.x, b.y - p.y) <= POCKET_R) {
+              b.pocketed = true;
+              b.vx = 0;
+              b.vy = 0;
+              poolRuntime.pocketedThisTurn.push(b.id);
+              break;
+            }
+          }
+          if (b.pocketed) continue;
+
+          // ارتداد الوسادات
+          if (b.x < minX) {
+            b.x = minX;
+            b.vx = Math.abs(b.vx) * 0.9;
+          } else if (b.x > maxX) {
+            b.x = maxX;
+            b.vx = -Math.abs(b.vx) * 0.9;
+          }
+
+          if (b.y < minY) {
+            b.y = minY;
+            b.vy = Math.abs(b.vy) * 0.9;
+          } else if (b.y > maxY) {
+            b.y = maxY;
+            b.vy = -Math.abs(b.vy) * 0.9;
+          }
+        }
+
+        // تصادم الكرات المرن
+        for (let i = 0; i < poolRuntime.balls.length; i++) {
+          const a = poolRuntime.balls[i];
+          if (a.pocketed) continue;
+          for (let j = i + 1; j < poolRuntime.balls.length; j++) {
+            const b = poolRuntime.balls[j];
+            if (b.pocketed) continue;
+            const dx = b.x - a.x;
+            const dy = b.y - a.y;
+            const dist = Math.hypot(dx, dy);
+            const minDist = BALL_R * 2;
+            if (dist > 0 && dist < minDist) {
+              const nx = dx / dist;
+              const ny = dy / dist;
+              const overlap = (minDist - dist) * 0.5;
+              a.x -= nx * overlap;
+              a.y -= ny * overlap;
+              b.x += nx * overlap;
+              b.y += ny * overlap;
+
+              const dvx = b.vx - a.vx;
+              const dvy = b.vy - a.vy;
+              const velAlongNormal = dvx * nx + dvy * ny;
+              if (velAlongNormal < 0) {
+                const restitution = 0.95;
+                const impulse = (-(1 + restitution) * velAlongNormal) / 2;
+                a.vx -= impulse * nx;
+                a.vy -= impulse * ny;
+                b.vx += impulse * nx;
+                b.vy += impulse * ny;
               }
             }
           }
-          if (moved) drawPoolTable();
         }
-        poolRuntime.smoothLoopId = requestAnimationFrame(tick);
+      }
+
+      let anyMoving = false;
+      for (const b of poolRuntime.balls) {
+        if (b.pocketed) continue;
+        if (Math.hypot(b.vx, b.vy) < 0.08) {
+          b.vx = 0;
+          b.vy = 0;
+        } else {
+          anyMoving = true;
+        }
+      }
+
+      if (poolRuntime.matchType !== 'ai' && poolRuntime.turn === 'human') {
+        pushLivePoolSnapshotNow(false);
+      }
+
+      if (!anyMoving) {
+        poolRuntime.isAnimating = false;
+        resolveTurnAfterBallsStop();
+      }
+    }
+
+    function resolveTurnAfterBallsStop() {
+      const pocketed = poolRuntime.pocketedThisTurn.slice();
+      const cueBall = poolRuntime.balls.find(b => b.id === 0);
+      const scratch = pocketed.includes(0);
+
+      if (scratch && cueBall) {
+        cueBall.pocketed = false;
+        cueBall.x = TABLE_W * 0.26;
+        cueBall.y = TABLE_H * 0.5;
+        cueBall.vx = 0;
+        cueBall.vy = 0;
+      }
+
+      const objectBallsPocketed = pocketed.filter(id => id !== 0 && id !== 8);
+      if (!poolRuntime.humanGroup && objectBallsPocketed.length > 0 && !scratch) {
+        const firstId = objectBallsPocketed[0];
+        const firstIsSolid = firstId >= 1 && firstId <= 7;
+        if (poolRuntime.turn === 'human') {
+          poolRuntime.humanGroup = firstIsSolid ? 'solids' : 'stripes';
+          poolRuntime.opponentGroup = firstIsSolid ? 'stripes' : 'solids';
+        } else {
+          poolRuntime.opponentGroup = firstIsSolid ? 'solids' : 'stripes';
+          poolRuntime.humanGroup = firstIsSolid ? 'stripes' : 'solids';
+        }
+      }
+
+      if (pocketed.includes(8)) {
+        poolRuntime.gameOver = true;
+        const iWon = (poolRuntime.turn === 'human' && !scratch) || (poolRuntime.turn === 'opponent' && scratch);
+        setPoolRuleAlert(iWon ? 'مبروك! لقد فزت بالمباراة!' : 'انتهت المباراة — فاز المنافس!');
+        updatePoolHudDisplay();
+        if (poolRuntime.matchType !== 'ai') pushLivePoolSnapshotNow(true);
+        return;
+      }
+
+      const activeGroup = poolRuntime.turn === 'human' ? poolRuntime.humanGroup : poolRuntime.opponentGroup;
+      const scoredOwnBall = objectBallsPocketed.some(id => {
+        if (!activeGroup) return true;
+        return activeGroup === 'solids' ? (id >= 1 && id <= 7) : (id >= 9 && id <= 15);
+      });
+
+      if (scratch || !scoredOwnBall) {
+        poolRuntime.turn = poolRuntime.turn === 'human' ? 'opponent' : 'human';
+      }
+
+      updatePoolHudDisplay();
+
+      if (poolRuntime.turn === 'human') {
+        setPoolRuleAlert('دورك الآن — صوّب واسحب شريط القوة للتسديد.');
+      } else {
+        setPoolRuleAlert('انتظر حتى ينهي المنافس تسديدته.');
+        triggerAiShotIfNeeded();
+      }
+
+      if (poolRuntime.matchType !== 'ai') {
+        pushLivePoolSnapshotNow(true);
+      }
+    }
+
+    function computeAimPrediction(cueBall, angle) {
+      const dx = Math.cos(angle);
+      const dy = Math.sin(angle);
+      const minX = RAIL + BALL_R;
+      const maxX = TABLE_W - RAIL - BALL_R;
+      const minY = RAIL + BALL_R;
+      const maxY = TABLE_H - RAIL - BALL_R;
+
+      let bestDist = 1400;
+      let hitBall = null;
+
+      for (const b of poolRuntime.balls) {
+        if (b.pocketed || b.id === 0) continue;
+        const fx = b.x - cueBall.x;
+        const fy = b.y - cueBall.y;
+        const proj = fx * dx + fy * dy;
+        if (proj <= 0) continue;
+        const perpSq = fx * fx + fy * fy - proj * proj;
+        const rSum = BALL_R * 2;
+        if (perpSq < rSum * rSum) {
+          const thc = Math.sqrt(rSum * rSum - perpSq);
+          const hitDist = proj - thc;
+          if (hitDist > 0 && hitDist < bestDist) {
+            bestDist = hitDist;
+            hitBall = b;
+          }
+        }
+      }
+
+      if (dx > 0.0001) bestDist = Math.min(bestDist, (maxX - cueBall.x) / dx);
+      else if (dx < -0.0001) bestDist = Math.min(bestDist, (minX - cueBall.x) / dx);
+      if (dy > 0.0001) bestDist = Math.min(bestDist, (maxY - cueBall.y) / dy);
+      else if (dy < -0.0001) bestDist = Math.min(bestDist, (minY - cueBall.y) / dy);
+
+      const ghostX = cueBall.x + dx * bestDist;
+      const ghostY = cueBall.y + dy * bestDist;
+
+      let targetDirX = 0;
+      let targetDirY = 0;
+      let cueDeflectX = 0;
+      let cueDeflectY = 0;
+
+      if (hitBall) {
+        const nx = hitBall.x - ghostX;
+        const ny = hitBall.y - ghostY;
+        const nLen = Math.hypot(nx, ny) || 1;
+        targetDirX = nx / nLen;
+        targetDirY = ny / nLen;
+
+        const tx = -targetDirY;
+        const ty = targetDirX;
+        const dotT = dx * tx + dy * ty;
+        cueDeflectX = dotT >= 0 ? tx : -tx;
+        cueDeflectY = dotT >= 0 ? ty : -ty;
+      }
+
+      return { ghostX, ghostY, hitBall, targetDirX, targetDirY, cueDeflectX, cueDeflectY };
+    }
+
+    function drawRealisticPoolTable(ctx) {
+      ctx.clearRect(0, 0, TABLE_W, TABLE_H);
+
+      // الإطار الخشبي الخارجي الواقعي
+      const woodGrad = ctx.createLinearGradient(0, 0, TABLE_W, TABLE_H);
+      woodGrad.addColorStop(0, '#7c3f1d');
+      woodGrad.addColorStop(0.5, '#5c2b10');
+      woodGrad.addColorStop(1, '#3e1b08');
+      ctx.fillStyle = woodGrad;
+      ctx.beginPath();
+      ctx.roundRect(0, 0, TABLE_W, TABLE_H, 24);
+      ctx.fill();
+
+      // مسامير/علامات الماس الذهبية على الإطار
+      ctx.fillStyle = '#e2e8f0';
+      const diamondXs = [TABLE_W * 0.25, TABLE_W * 0.375, TABLE_W * 0.625, TABLE_W * 0.75];
+      for (const dx of diamondXs) {
+        for (const dy of [18, TABLE_H - 18]) {
+          ctx.beginPath();
+          ctx.arc(dx, dy, 3.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      for (const dy of [TABLE_H * 0.3, TABLE_H * 0.7]) {
+        for (const dx of [18, TABLE_W - 18]) {
+          ctx.beginPath();
+          ctx.arc(dx, dy, 3.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // الجوخ الأخضر بتدرج إضاءة واقعي
+      const feltGrad = ctx.createRadialGradient(
+        TABLE_W * 0.5, TABLE_H * 0.5, 40,
+        TABLE_W * 0.5, TABLE_H * 0.5, TABLE_W * 0.55
+      );
+      feltGrad.addColorStop(0, '#1e7b46');
+      feltGrad.addColorStop(0.7, '#166538');
+      feltGrad.addColorStop(1, '#0f4c29');
+      ctx.fillStyle = feltGrad;
+      ctx.beginPath();
+      ctx.roundRect(RAIL - 6, RAIL - 6, TABLE_W - (RAIL - 6) * 2, TABLE_H - (RAIL - 6) * 2, 14);
+      ctx.fill();
+
+      // الوسادات الخضراء البارزة بظل داخلي
+      ctx.strokeStyle = '#0a381d';
+      ctx.lineWidth = 8;
+      ctx.strokeRect(RAIL - 2, RAIL - 2, TABLE_W - (RAIL - 2) * 2, TABLE_H - (RAIL - 2) * 2);
+
+      // الجيوب الستة
+      for (const p of POCKETS) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, POCKET_R + 4, 0, Math.PI * 2);
+        ctx.fillStyle = '#1f2937';
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, POCKET_R, 0, Math.PI * 2);
+        ctx.fillStyle = '#030712';
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // رسم الكرات مع الدوران الحقيقي بحيث يتحرك الرقم والشريط مع الدوران
+      for (const b of poolRuntime.balls) {
+        if (b.pocketed) continue;
+        const style = BALL_STYLES[b.id] || { color: '#ffffff', stripe: false };
+
+        ctx.save();
+        // ظل الكرة
+        ctx.beginPath();
+        ctx.arc(b.x + 3, b.y + 4, BALL_R, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+        ctx.fill();
+
+        // قص داخل الكرة
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, BALL_R, 0, Math.PI * 2);
+        ctx.clip();
+
+        if (b.id === 0) {
+          ctx.fillStyle = '#f8fafc';
+          ctx.fillRect(b.x - BALL_R, b.y - BALL_R, BALL_R * 2, BALL_R * 2);
+        } else if (style.stripe) {
+          ctx.fillStyle = '#f8fafc';
+          ctx.fillRect(b.x - BALL_R, b.y - BALL_R, BALL_R * 2, BALL_R * 2);
+
+          ctx.save();
+          ctx.translate(b.x, b.y);
+          ctx.rotate(b.spinAxis || 0);
+          ctx.fillStyle = style.color;
+          ctx.fillRect(-BALL_R * 1.4, -BALL_R * 0.56, BALL_R * 2.8, BALL_R * 1.12);
+          ctx.restore();
+        } else {
+          ctx.fillStyle = style.color;
+          ctx.fillRect(b.x - BALL_R, b.y - BALL_R, BALL_R * 2, BALL_R * 2);
+        }
+
+        // دائرة الرقم المتحركة مع دوران الكرة (لا تبقى ثابتة في الأعلى)
+        if (b.id !== 0) {
+          const rollOffset = Math.sin(b.spinAngle || 0) * (BALL_R * 0.52);
+          const scaleFactor = Math.max(0.45, Math.cos(b.spinAngle || 0));
+          const numX = b.x + Math.cos(b.spinAxis || 0) * rollOffset;
+          const numY = b.y + Math.sin(b.spinAxis || 0) * rollOffset;
+
+          ctx.save();
+          ctx.translate(numX, numY);
+          ctx.scale(scaleFactor, 1);
+          ctx.beginPath();
+          ctx.arc(0, 0, BALL_R * 0.46, 0, Math.PI * 2);
+          ctx.fillStyle = '#ffffff';
+          ctx.fill();
+
+          ctx.fillStyle = '#0f172a';
+          ctx.font = 'bold 9.5px Cairo, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(String(b.id), 0, 0.5);
+          ctx.restore();
+        }
+
+        // لمعة إضاءة ثلاثية الأبعاد
+        const shine = ctx.createRadialGradient(
+          b.x - BALL_R * 0.35, b.y - BALL_R * 0.35, 1,
+          b.x, b.y, BALL_R
+        );
+        shine.addColorStop(0, 'rgba(255, 255, 255, 0.65)');
+        shine.addColorStop(0.35, 'rgba(255, 255, 255, 0.12)');
+        shine.addColorStop(1, 'rgba(0, 0, 0, 0.32)');
+        ctx.fillStyle = shine;
+        ctx.fillRect(b.x - BALL_R, b.y - BALL_R, BALL_R * 2, BALL_R * 2);
+        ctx.restore();
+      }
+
+      // مؤشر التصويب والانعكاس (الحلقة البيضاء المفرغة والخطوط الواضحة كما في الصورة)
+      const cueBall = poolRuntime.balls.find(b => b.id === 0);
+      if (cueBall && !cueBall.pocketed && !poolRuntime.isAnimating && !poolRuntime.gameOver) {
+        const pred = computeAimPrediction(cueBall, poolRuntime.cueAngle);
+
+        const drawStyledLine = (x1, y1, x2, y2) => {
+          ctx.save();
+          ctx.lineCap = 'round';
+          ctx.strokeStyle = '#090d16';
+          ctx.lineWidth = 4.6;
+          ctx.beginPath();
+          ctx.moveTo(x1, y1);
+          ctx.lineTo(x2, y2);
+          ctx.stroke();
+
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.moveTo(x1, y1);
+          ctx.lineTo(x2, y2);
+          ctx.stroke();
+          ctx.restore();
+        };
+
+        // خط التصويب الرئيسي
+        drawStyledLine(cueBall.x, cueBall.y, pred.ghostX, pred.ghostY);
+
+        // خطوط الانعكاس عند لمس كرة هدف
+        if (pred.hitBall) {
+          drawStyledLine(
+            pred.hitBall.x,
+            pred.hitBall.y,
+            pred.hitBall.x + pred.targetDirX * 95,
+            pred.hitBall.y + pred.targetDirY * 95
+          );
+          drawStyledLine(
+            pred.ghostX,
+            pred.ghostY,
+            pred.ghostX + pred.cueDeflectX * 75,
+            pred.ghostY + pred.cueDeflectY * 75
+          );
+        }
+
+        // الحلقة البيضاء المفرغة ذات الحواف الداكنة عند نقطة التصادم
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(pred.ghostX, pred.ghostY, BALL_R, 0, Math.PI * 2);
+        ctx.strokeStyle = '#090d16';
+        ctx.lineWidth = 5;
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(pred.ghostX, pred.ghostY, BALL_R, 0, Math.PI * 2);
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2.6;
+        ctx.stroke();
+        ctx.restore();
+
+        // رسم عصا البلياردو خلف الكرة البيضاء
+        const pullBack = 18 + poolRuntime.shotPower * 72;
+        const cueLen = 250;
+        const backAngle = poolRuntime.cueAngle + Math.PI;
+        const tipX = cueBall.x + Math.cos(backAngle) * pullBack;
+        const tipY = cueBall.y + Math.sin(backAngle) * pullBack;
+        const buttX = cueBall.x + Math.cos(backAngle) * (pullBack + cueLen);
+        const buttY = cueBall.y + Math.sin(backAngle) * (pullBack + cueLen);
+
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = 'rgba(0,0,0,0.45)';
+        ctx.lineWidth = 9;
+        ctx.beginPath();
+        ctx.moveTo(tipX + 3, tipY + 5);
+        ctx.lineTo(buttX + 3, buttY + 5);
+        ctx.stroke();
+
+        const cueGrad = ctx.createLinearGradient(tipX, tipY, buttX, buttY);
+        cueGrad.addColorStop(0, '#f8fafc');
+        cueGrad.addColorStop(0.04, '#38bdf8');
+        cueGrad.addColorStop(0.08, '#f59e0b');
+        cueGrad.addColorStop(0.65, '#92400e');
+        cueGrad.addColorStop(1, '#1e1b18');
+
+        ctx.strokeStyle = cueGrad;
+        ctx.lineWidth = 7.5;
+        ctx.beginPath();
+        ctx.moveTo(tipX, tipY);
+        ctx.lineTo(buttX, buttY);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    function resizePoolCanvas() {
+      const canvas = document.getElementById('poolCanvas');
+      if (!canvas) return;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = TABLE_W * dpr;
+      canvas.height = TABLE_H * dpr;
+      const ctx = canvas.getContext('2d');
+      if (ctx) ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    function startPoolRenderLoop() {
+      const canvas = document.getElementById('poolCanvas');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+
+      const frame = () => {
+        if (poolRuntime.inTable && ctx) {
+          stepPoolPhysics();
+          drawRealisticPoolTable(ctx);
+        }
+        requestAnimationFrame(frame);
       };
-      poolRuntime.smoothLoopId = requestAnimationFrame(tick);
+      requestAnimationFrame(frame);
     }
 
     // =========================================================================
-    // 8. تهيئة أزرار التحكم والسحب واللمس والدردشة
+    // 8. أدوات التحكم (الطاولة + عجلة الزاوية + شريط القوة العمودي)
     // =========================================================================
     function initPoolControls() {
+      const canvas = document.getElementById('poolCanvas');
       const powerBar = document.getElementById('verticalPowerBar');
       const angleWheel = document.getElementById('rightAngleWheel');
-      const canvas = document.getElementById('poolCanvas');
+      const angleTicks = document.getElementById('angleWheelTicks');
 
-      const updatePowerFromY = (clientY) => {
-        if (!powerBar || !canLocalPlayerActNow()) return;
-        const rect = powerBar.getBoundingClientRect();
-        const ratio = (clientY - rect.top) / Math.max(1, rect.height);
-        poolRuntime.shotPower = Math.max(0, Math.min(100, ratio * 100));
-        updatePowerBarUI();
-        drawPoolTable();
-        pushLivePoolSnapshotNow(false);
+      const canControlTurn = () => {
+        if (!poolRuntime.inTable || poolRuntime.isAnimating || poolRuntime.gameOver) return false;
+        if (poolRuntime.turn !== 'human') {
+          showToast('انتظر حتى ينهي المنافس دوره');
+          return false;
+        }
+        return true;
       };
 
-      const releasePowerAndShoot = () => {
-        if (!poolRuntime.draggingPower) return;
-        poolRuntime.draggingPower = false;
-        const chosenPower = poolRuntime.shotPower;
-        if (chosenPower > 2 && canLocalPlayerActNow()) {
-          launchCueBallWithPower(chosenPower, false);
-        } else {
-          poolRuntime.shotPower = 0;
-          updatePowerBarUI();
-          drawPoolTable();
-        }
+      // التصويب باللمس أو الماوس فوق الطاولة
+      let aimingOnTable = false;
+      const updateAimFromPointer = (clientX, clientY) => {
+        if (!canvas || !canControlTurn()) return;
+        const rect = canvas.getBoundingClientRect();
+        const scaleX = TABLE_W / rect.width;
+        const scaleY = TABLE_H / rect.height;
+        const px = (clientX - rect.left) * scaleX;
+        const py = (clientY - rect.top) * scaleY;
+        const cueBall = poolRuntime.balls.find(b => b.id === 0);
+        if (!cueBall) return;
+        poolRuntime.cueAngle = Math.atan2(py - cueBall.y, px - cueBall.x);
+        updatePoolHudDisplay();
+        if (poolRuntime.matchType !== 'ai') pushLivePoolSnapshotNow(false);
+      };
+
+      if (canvas) {
+        canvas.addEventListener('pointerdown', (e) => {
+          if (!canControlTurn()) return;
+          aimingOnTable = true;
+          canvas.setPointerCapture(e.pointerId);
+          updateAimFromPointer(e.clientX, e.clientY);
+        });
+        canvas.addEventListener('pointermove', (e) => {
+          if (!aimingOnTable) return;
+          updateAimFromPointer(e.clientX, e.clientY);
+        });
+        const stopAiming = () => { aimingOnTable = false; };
+        canvas.addEventListener('pointerup', stopAiming);
+        canvas.addEventListener('pointercancel', stopAiming);
+      }
+
+      // عجلة الزاوية العمودية على يمين الطاولة (تحريك دقيق وبطيء)
+      let wheelDragging = false;
+      let lastWheelY = 0;
+      let wheelTickOffset = 0;
+
+      if (angleWheel) {
+        angleWheel.addEventListener('pointerdown', (e) => {
+          if (!canControlTurn()) return;
+          wheelDragging = true;
+          lastWheelY = e.clientY;
+          angleWheel.setPointerCapture(e.pointerId);
+        });
+        angleWheel.addEventListener('pointermove', (e) => {
+          if (!wheelDragging) return;
+          const dy = e.clientY - lastWheelY;
+          lastWheelY = e.clientY;
+          poolRuntime.cueAngle += dy * 0.0042;
+          wheelTickOffset = (wheelTickOffset + dy) % 28;
+          if (angleTicks) angleTicks.style.backgroundPosition = `0px ${wheelTickOffset}px`;
+          updatePoolHudDisplay();
+          if (poolRuntime.matchType !== 'ai') pushLivePoolSnapshotNow(false);
+        });
+        const endWheel = () => { wheelDragging = false; };
+        angleWheel.addEventListener('pointerup', endWheel);
+        angleWheel.addEventListener('pointercancel', endWheel);
+      }
+
+      // شريط قوة الضربة العمودي على يسار الطاولة (يبدأ من 0% ويسدد تلقائيًا عند الإفلات)
+      let powerDragging = false;
+      const updatePowerFromPointer = (clientY) => {
+        if (!powerBar) return;
+        const rect = powerBar.getBoundingClientRect();
+        const ratio = Math.max(0, Math.min(1, (clientY - rect.top) / rect.height));
+        poolRuntime.shotPower = ratio;
+        updatePowerBarVisuals();
+        if (poolRuntime.matchType !== 'ai') pushLivePoolSnapshotNow(false);
       };
 
       if (powerBar) {
-        powerBar.addEventListener('mousedown', (e) => {
-          if (!canLocalPlayerActNow()) {
-            showToast('انتظر حتى يحين دورك للتسديد');
-            return;
-          }
-          e.preventDefault();
-          poolRuntime.draggingPower = true;
-          updatePowerFromY(e.clientY);
+        powerBar.addEventListener('pointerdown', (e) => {
+          if (!canControlTurn()) return;
+          powerDragging = true;
+          powerBar.setPointerCapture(e.pointerId);
+          updatePowerFromPointer(e.clientY);
         });
-
-        powerBar.addEventListener('touchstart', (e) => {
-          if (!canLocalPlayerActNow()) {
-            showToast('انتظر حتى يحين دورك للتسديد');
-            return;
+        powerBar.addEventListener('pointermove', (e) => {
+          if (!powerDragging) return;
+          updatePowerFromPointer(e.clientY);
+        });
+        const releaseShot = () => {
+          if (!powerDragging) return;
+          powerDragging = false;
+          if (poolRuntime.shotPower >= 0.05 && canControlTurn()) {
+            executeCueShot(poolRuntime.cueAngle, poolRuntime.shotPower, false);
+          } else {
+            poolRuntime.shotPower = 0;
+            updatePowerBarVisuals();
           }
-          if (e.touches.length > 0) {
-            poolRuntime.draggingPower = true;
-            updatePowerFromY(e.touches[0].clientY);
-          }
-        }, { passive: true });
+        };
+        powerBar.addEventListener('pointerup', releaseShot);
+        powerBar.addEventListener('pointercancel', releaseShot);
       }
 
-      if (angleWheel) {
-        angleWheel.addEventListener('mousedown', (e) => {
-          if (!canLocalPlayerActNow()) {
-            showToast('انتظر حتى يحين دورك للتصويب');
-            return;
-          }
-          e.preventDefault();
-          poolRuntime.draggingWheel = true;
-          poolRuntime.wheelLastY = e.clientY;
-        });
+      window.addEventListener('resize', () => {
+        if (poolRuntime.inTable) resizePoolCanvas();
+      });
+    }
 
-        angleWheel.addEventListener('touchstart', (e) => {
-          if (!canLocalPlayerActNow()) {
-            showToast('انتظر حتى يحين دورك للتصويب');
-            return;
-          }
-          if (e.touches.length > 0) {
-            poolRuntime.draggingWheel = true;
-            poolRuntime.wheelLastY = e.touches[0].clientY;
-          }
-        }, { passive: true });
+    // =========================================================================
+    // 9. التهيئة وربط جميع الأزرار والأحداث عند التحميل
+    // =========================================================================
+    function showToast(msg) {
+      const banner = document.getElementById('toastBanner');
+      if (!banner) return;
+      banner.textContent = msg;
+      banner.classList.remove('hidden');
+      clearTimeout(banner._hideTimer);
+      banner._hideTimer = setTimeout(() => {
+        banner.classList.add('hidden');
+      }, 3600);
+    }
+
+    function readJsonStorage(key, fallback) {
+      try {
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : fallback;
+      } catch (_) {
+        return fallback;
       }
+    }
 
-      if (canvas) {
-        canvas.addEventListener('mousedown', (e) => {
-          if (!canLocalPlayerActNow()) {
-            showToast('انتظر حتى يحين دورك للتصويب');
-            return;
-          }
-          poolRuntime.draggingTable = true;
-          poolRuntime.tableLastPointer = { x: e.clientX, y: e.clientY };
-        });
+    function writeJsonStorage(key, value) {
+      try {
+        localStorage.setItem(key, JSON.stringify(value));
+      } catch (_) {}
+    }
 
-        canvas.addEventListener('touchstart', (e) => {
-          if (!canLocalPlayerActNow()) {
-            showToast('انتظر حتى يحين دورك للتصويب');
-            return;
-          }
-          if (e.touches.length > 0) {
-            poolRuntime.draggingTable = true;
-            poolRuntime.tableLastPointer = { x: e.touches[0].clientX, y: e.touches[0].clientY };
-          }
-        }, { passive: true });
-      }
+    function persistSessionAndFirebaseLink() {
+      writeJsonStorage(STORAGE_KEYS.session, {
+        authenticated: appState.authenticated,
+        currentMember: appState.currentMember,
+        profileStatus: appState.profileStatus,
+        profileAvatarDataUrl: appState.profileAvatarDataUrl,
+        firebaseUrl: EMBEDDED_FIREBASE_URL,
+        firebaseRoom: appState.firebaseRoom || EMBEDDED_FIREBASE_ROOM
+      });
+    }
 
-      window.addEventListener('mousemove', (e) => {
-        if (poolRuntime.draggingPower) {
-          updatePowerFromY(e.clientY);
-        } else if (poolRuntime.draggingWheel && canLocalPlayerActNow()) {
-          if (poolRuntime.wheelLastY !== null) {
-            const dy = e.clientY - poolRuntime.wheelLastY;
-            poolRuntime.cueAngle += dy * 0.0045;
-            updateAngleReadoutUI();
-            drawPoolTable();
-            pushLivePoolSnapshotNow(false);
-          }
-          poolRuntime.wheelLastY = e.clientY;
-        } else if (poolRuntime.draggingTable && canLocalPlayerActNow() && poolRuntime.tableLastPointer) {
-          const dx = e.clientX - poolRuntime.tableLastPointer.x;
-          const dy = e.clientY - poolRuntime.tableLastPointer.y;
-          poolRuntime.cueAngle += (dx + dy) * 0.004;
-          poolRuntime.tableLastPointer = { x: e.clientX, y: e.clientY };
-          updateAngleReadoutUI();
-          drawPoolTable();
-          pushLivePoolSnapshotNow(false);
+    function updateHeaderProfileUI() {
+      const nameEl = document.getElementById('headerMemberName');
+      const statusEl = document.getElementById('headerMemberStatus');
+      const avatarBox = document.getElementById('headerAvatarBox');
+      const editPreview = document.getElementById('editAvatarPreview');
+
+      if (nameEl) nameEl.textContent = appState.currentMember || 'مستخدم';
+      if (statusEl) statusEl.textContent = appState.profileStatus || 'متصل وجاهز للعب';
+
+      const initial = (appState.currentMember || 'M').trim().charAt(0).toUpperCase();
+      const applyAvatar = (container) => {
+        if (!container) return;
+        container.innerHTML = '';
+        if (appState.profileAvatarDataUrl) {
+          const img = document.createElement('img');
+          img.src = appState.profileAvatarDataUrl;
+          img.alt = appState.currentMember || 'Avatar';
+          img.className = 'w-full h-full object-cover';
+          img.addEventListener('error', () => {
+            container.textContent = initial;
+          });
+          container.appendChild(img);
+        } else {
+          container.textContent = initial;
         }
-      });
-
-      window.addEventListener('touchmove', (e) => {
-        if (!e.touches || e.touches.length === 0) return;
-        const t = e.touches[0];
-        if (poolRuntime.draggingPower) {
-          updatePowerFromY(t.clientY);
-        } else if (poolRuntime.draggingWheel && canLocalPlayerActNow()) {
-          if (poolRuntime.wheelLastY !== null) {
-            const dy = t.clientY - poolRuntime.wheelLastY;
-            poolRuntime.cueAngle += dy * 0.0045;
-            updateAngleReadoutUI();
-            drawPoolTable();
-            pushLivePoolSnapshotNow(false);
-          }
-          poolRuntime.wheelLastY = t.clientY;
-        } else if (poolRuntime.draggingTable && canLocalPlayerActNow() && poolRuntime.tableLastPointer) {
-          const dx = t.clientX - poolRuntime.tableLastPointer.x;
-          const dy = t.clientY - poolRuntime.tableLastPointer.y;
-          poolRuntime.cueAngle += (dx + dy) * 0.004;
-          poolRuntime.tableLastPointer = { x: t.clientX, y: t.clientY };
-          updateAngleReadoutUI();
-          drawPoolTable();
-          pushLivePoolSnapshotNow(false);
-        }
-      }, { passive: true });
-
-      window.addEventListener('mouseup', () => {
-        releasePowerAndShoot();
-        poolRuntime.draggingWheel = false;
-        poolRuntime.wheelLastY = null;
-        poolRuntime.draggingTable = false;
-        poolRuntime.tableLastPointer = null;
-      });
-
-      window.addEventListener('touchend', () => {
-        releasePowerAndShoot();
-        poolRuntime.draggingWheel = false;
-        poolRuntime.wheelLastY = null;
-        poolRuntime.draggingTable = false;
-        poolRuntime.tableLastPointer = null;
-      });
-
-      window.addEventListener('resize', resizePoolCanvas);
-
-      // أزرار الأنماط والعودة والطاولة
-      document.getElementById('navChatsTabBtn').addEventListener('click', () => switchMainTab('chats'));
-      document.getElementById('navGamesTabBtn').addEventListener('click', () => {
-        switchMainTab('games');
-        document.getElementById('gamesHubGrid').classList.remove('hidden');
-        document.getElementById('poolModeSelectorView').classList.add('hidden');
-        document.getElementById('poolTableView').classList.add('hidden');
-      });
-
-      document.getElementById('selectPoolGameCardBtn').addEventListener('click', openPoolModeSelector);
-      document.getElementById('backToGamesHubBtn').addEventListener('click', () => {
-        document.getElementById('poolModeSelectorView').classList.add('hidden');
-        document.getElementById('gamesHubGrid').classList.remove('hidden');
-      });
-
-      const tabAi = document.getElementById('modeTabAiBtn');
-      const tab1v1 = document.getElementById('modeTab1v1Btn');
-      const tab2v2 = document.getElementById('modeTab2v2Btn');
-      const panelAi = document.getElementById('aiModePanel');
-      const panel1v1 = document.getElementById('oneVsOneModePanel');
-      const panel2v2 = document.getElementById('twoVsTwoModePanel');
-
-      const activateModeTab = (mode) => {
-        tabAi.className = mode === 'ai'
-          ? 'py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold bg-amber-400 text-slate-950 transition'
-          : 'py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold text-slate-300 hover:text-white transition';
-        tab1v1.className = mode === '1v1'
-          ? 'py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold bg-amber-400 text-slate-950 transition'
-          : 'py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold text-slate-300 hover:text-white transition';
-        tab2v2.className = mode === '2v2'
-          ? 'py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold bg-amber-400 text-slate-950 transition'
-          : 'py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold text-slate-300 hover:text-white transition';
-
-        panelAi.classList.toggle('hidden', mode !== 'ai');
-        panel1v1.classList.toggle('hidden', mode !== '1v1');
-        panel2v2.classList.toggle('hidden', mode !== '2v2');
-        renderRealMembersAndModes();
       };
 
-      tabAi.addEventListener('click', () => activateModeTab('ai'));
-      tab1v1.addEventListener('click', () => activateModeTab('1v1'));
-      tab2v2.addEventListener('click', () => activateModeTab('2v2'));
+      applyAvatar(avatarBox);
+      applyAvatar(editPreview);
+    }
 
-      document.getElementById('send2v2InviteBtn').addEventListener('click', sendPoolInvite2v2);
-      document.getElementById('manualOpponentShotBtn').addEventListener('click', runAiTurnShot);
-      document.getElementById('resetPoolMatchBtn').addEventListener('click', () => {
-        resetPoolBallsAndState(true);
-        poolRuntime.turn = poolRuntime.matchType === 'ai' ? 'human' : (poolRuntime.isLocalInviter ? 'human' : 'opponent');
-        updatePoolTurnUI();
-        pushLivePoolSnapshotNow(true);
+    function switchMainTab(tab) {
+      appState.activeTab = tab;
+      const chatsSec = document.getElementById('chatsSectionView');
+      const gamesSec = document.getElementById('gamesSectionView');
+      const chatsBtn = document.getElementById('navChatsTabBtn');
+      const gamesBtn = document.getElementById('navGamesTabBtn');
+
+      if (tab === 'chats') {
+        chatsSec.classList.remove('hidden');
+        gamesSec.classList.add('hidden');
+        chatsBtn.className = 'px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold bg-amber-400 text-slate-950 transition';
+        gamesBtn.className = 'px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold text-slate-300 hover:text-white transition';
+      } else {
+        chatsSec.classList.add('hidden');
+        gamesSec.classList.remove('hidden');
+        gamesBtn.className = 'px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold bg-amber-400 text-slate-950 transition';
+        chatsBtn.className = 'px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold text-slate-300 hover:text-white transition';
+      }
+    }
+
+    function renderRealMembersAndModes() {
+      const container = document.getElementById('realMembersListContainer');
+      const countBadge = document.getElementById('onlineMembersCountBadge');
+      const list1v1 = document.getElementById('pool1v1MembersList');
+      const list2v2Mate = document.getElementById('pool2v2TeammateList');
+      const list2v2Rivals = document.getElementById('pool2v2RivalsList');
+
+      const otherMembers = appState.realMembers.filter(m => m && m.name && m.name !== appState.currentMember);
+      if (countBadge) countBadge.textContent = String(otherMembers.length);
+
+      if (container) {
+        container.innerHTML = '';
+        if (otherMembers.length === 0) {
+          container.innerHTML = `<div class="text-center text-xs text-slate-400 py-6 border border-dashed border-white/10 rounded-2xl">لا يوجد أعضاء آخرون متصلون حاليًا — سيظهرون هنا فور دخولهم</div>`;
+        } else {
+          for (const member of otherMembers) {
+            const isSelected = appState.activeChatTarget === member.name;
+            const row = document.createElement('div');
+            row.className = `flex items-center justify-between gap-2 p-2.5 rounded-2xl border transition ${isSelected ? 'bg-amber-400/15 border-amber-400/40' : 'bg-slate-950/60 border-white/10 hover:border-white/25'}`;
+
+            const infoBtn = document.createElement('button');
+            infoBtn.type = 'button';
+            infoBtn.className = 'flex items-center gap-2.5 text-right flex-1 min-w-0';
+            infoBtn.innerHTML = `
+              <span class="w-9 h-9 rounded-xl bg-amber-400/20 text-amber-300 font-extrabold flex items-center justify-center shrink-0">${member.name.charAt(0)}</span>
+              <span class="min-w-0">
+                <span class="block text-sm font-extrabold text-white truncate">${member.name}</span>
+                <span class="block text-[11px] text-emerald-400 truncate">${member.status || 'متصل'}</span>
+              </span>
+            `;
+            infoBtn.addEventListener('click', () => {
+              appState.activeChatTarget = member.name;
+              document.getElementById('activeChatTitle').textContent = `محادثة خاصة مع ${member.name}`;
+              document.getElementById('activeChatSubtitle').textContent = 'رسائل خاصة فورية مباشرة';
+              const quickBtn = document.getElementById('quickInviteActivePeerBtn');
+              if (quickBtn) quickBtn.classList.remove('hidden');
+              renderRealMembersAndModes();
+              renderAllChatViews();
+            });
+
+            const invBtn = document.createElement('button');
+            invBtn.type = 'button';
+            invBtn.className = 'px-2.5 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 text-[11px] font-extrabold shrink-0';
+            invBtn.textContent = 'العب';
+            invBtn.addEventListener('click', () => sendPoolInviteToTarget(member.name, '1v1'));
+
+            row.appendChild(infoBtn);
+            row.appendChild(invBtn);
+            container.appendChild(row);
+          }
+        }
+      }
+
+      if (list1v1) {
+        list1v1.innerHTML = '';
+        if (otherMembers.length === 0) {
+          list1v1.innerHTML = `<div class="col-span-full text-center text-xs text-slate-400 py-5 border border-dashed border-white/10 rounded-2xl">لا يوجد منافسون متصلون حاليًا — انتظر دخول منافس حقيقي</div>`;
+        } else {
+          for (const m of otherMembers) {
+            const card = document.createElement('div');
+            card.className = 'p-3.5 rounded-2xl bg-slate-950/80 border border-white/10 flex items-center justify-between gap-2';
+            card.innerHTML = `
+              <div>
+                <div class="text-sm font-extrabold text-white">${m.name}</div>
+                <div class="text-[11px] text-emerald-400">${m.status || 'متصل'}</div>
+              </div>
+            `;
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold transition';
+            btn.textContent = 'دعوة 1v1';
+            btn.addEventListener('click', () => sendPoolInviteToTarget(m.name, '1v1'));
+            card.appendChild(btn);
+            list1v1.appendChild(card);
+          }
+        }
+      }
+
+      if (list2v2Mate && list2v2Rivals) {
+        list2v2Mate.innerHTML = '';
+        list2v2Rivals.innerHTML = '';
+        if (otherMembers.length === 0) {
+          list2v2Mate.innerHTML = `<p class="text-xs text-slate-400">لا يوجد أعضاء متصلون</p>`;
+          list2v2Rivals.innerHTML = `<p class="text-xs text-slate-400">لا يوجد أعضاء متصلون</p>`;
+        } else {
+          for (const m of otherMembers) {
+            const mateBtn = document.createElement('button');
+            mateBtn.type = 'button';
+            const isMate = appState.selected2v2Teammate === m.name;
+            mateBtn.className = `w-full text-right px-3 py-2 rounded-xl text-xs font-extrabold border ${isMate ? 'bg-emerald-500/25 border-emerald-400 text-emerald-200' : 'bg-slate-900 border-white/10 text-slate-300'}`;
+            mateBtn.textContent = m.name;
+            mateBtn.addEventListener('click', () => {
+              appState.selected2v2Teammate = isMate ? '' : m.name;
+              appState.selected2v2Rivals = appState.selected2v2Rivals.filter(r => r !== m.name);
+              renderRealMembersAndModes();
+            });
+            list2v2Mate.appendChild(mateBtn);
+
+            const rivalBtn = document.createElement('button');
+            rivalBtn.type = 'button';
+            const isRival = appState.selected2v2Rivals.includes(m.name);
+            rivalBtn.className = `w-full text-right px-3 py-2 rounded-xl text-xs font-extrabold border ${isRival ? 'bg-rose-500/25 border-rose-400 text-rose-200' : 'bg-slate-900 border-white/10 text-slate-300'}`;
+            rivalBtn.textContent = m.name;
+            rivalBtn.addEventListener('click', () => {
+              if (isRival) {
+                appState.selected2v2Rivals = appState.selected2v2Rivals.filter(r => r !== m.name);
+              } else if (appState.selected2v2Rivals.length < 2) {
+                appState.selected2v2Rivals.push(m.name);
+                if (appState.selected2v2Teammate === m.name) appState.selected2v2Teammate = '';
+              }
+              renderRealMembersAndModes();
+            });
+            list2v2Rivals.appendChild(rivalBtn);
+          }
+        }
+      }
+    }
+
+    function sendChatMessage(text, scopeOverride) {
+      const cleanText = String(text || '').trim();
+      if (!cleanText) return;
+      const target = scopeOverride || appState.activeChatTarget || 'PUBLIC';
+      const msgObj = {
+        id: `${appState.currentMember}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        sender: appState.currentMember,
+        target,
+        text: cleanText,
+        ts: Date.now()
+      };
+      appState.messages.push(msgObj);
+      writeJsonStorage(STORAGE_KEYS.messages, appState.messages);
+      renderAllChatViews();
+      broadcastRealtimeEnvelope({ type: 'CHAT_MSG', msg: msgObj });
+    }
+
+    function renderAllChatViews() {
+      const mainList = document.getElementById('mainChatMessagesList');
+      const tableList = document.getElementById('tableInlineChatList');
+
+      const filteredMain = appState.messages.filter(m => {
+        if (appState.activeChatTarget === 'PUBLIC') return m.target === 'PUBLIC';
+        return (
+          (m.sender === appState.currentMember && m.target === appState.activeChatTarget) ||
+          (m.sender === appState.activeChatTarget && m.target === appState.currentMember)
+        );
       });
-      document.getElementById('exitPoolTableBtn').addEventListener('click', openPoolModeSelector);
 
-      document.getElementById('selectPublicChatBtn').addEventListener('click', () => {
-        appState.activeChatTarget = 'PUBLIC';
-        renderAllChatViews();
+      const renderMsgItems = (container, msgs) => {
+        if (!container) return;
+        container.innerHTML = '';
+        if (msgs.length === 0) {
+          container.innerHTML = `<div class="text-center text-xs text-slate-500 py-6">لا توجد رسائل بعد — ابدأ المحادثة الآن</div>`;
+          return;
+        }
+        for (const m of msgs.slice(-80)) {
+          const isMine = m.sender === appState.currentMember;
+          const wrap = document.createElement('div');
+          wrap.className = `flex flex-col ${isMine ? 'items-start' : 'items-end'}`;
+          wrap.innerHTML = `
+            <div class="max-w-[82%] rounded-2xl px-3.5 py-2 text-xs sm:text-sm ${isMine ? 'bg-amber-400 text-slate-950 font-bold' : 'bg-slate-800 text-white border border-white/10'}">
+              <div class="text-[10px] opacity-75 font-extrabold mb-0.5">${isMine ? 'أنت' : m.sender}</div>
+              <div>${m.text}</div>
+            </div>
+          `;
+          container.appendChild(wrap);
+        }
+        container.scrollTop = container.scrollHeight;
+      };
+
+      renderMsgItems(mainList, filteredMain);
+      renderMsgItems(tableList, appState.messages.filter(m => m.target === 'PUBLIC' || m.target === 'TABLE'));
+    }
+
+    function renderTableInlineChat() {
+      renderAllChatViews();
+    }
+
+    function upsertInviteRecord(inv) {
+      if (!inv || !inv.id) return;
+      const idx = appState.invites.findIndex(x => x.id === inv.id);
+      if (idx >= 0) appState.invites[idx] = inv;
+      else appState.invites.push(inv);
+      writeJsonStorage(STORAGE_KEYS.invites, appState.invites);
+    }
+
+    let currentActiveInviteModal = null;
+
+    function sendPoolInviteToTarget(targetName, mode) {
+      if (!targetName) return;
+      const inv = {
+        id: `inv-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        from: appState.currentMember,
+        to: targetName,
+        targets: [targetName],
+        matchType: mode || '1v1',
+        matchParticipantsLabel: `${appState.currentMember} ضد ${targetName}`,
+        room: EMBEDDED_FIREBASE_ROOM,
+        status: 'pending',
+        createdAt: Date.now()
+      };
+      upsertInviteRecord(inv);
+      const banner = document.getElementById('inviteStatusBanner');
+      if (banner) {
+        banner.textContent = `تم إرسال الدعوة الفورية إلى ${targetName} — بانتظار القبول...`;
+        banner.classList.remove('hidden');
+      }
+      showToast(`تم إرسال دعوة لعب مباشرة إلى ${targetName}`);
+      broadcastRealtimeEnvelope({ type: 'POOL_INVITE', invite: inv });
+    }
+
+    function presentIncomingInviteModal(inv) {
+      if (!inv) return;
+      currentActiveInviteModal = inv;
+      const modal = document.getElementById('incomingInviteModal');
+      const fromEl = document.getElementById('inviteFromName');
+      const tagEl = document.getElementById('inviteModeTag');
+      if (fromEl) fromEl.textContent = inv.from || 'لاعب';
+      if (tagEl) tagEl.textContent = inv.matchType || '1v1';
+      if (modal) {
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+      }
+    }
+
+    function closeIncomingInviteModal() {
+      const modal = document.getElementById('incomingInviteModal');
+      if (modal) {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      }
+    }
+
+    function initProfileAndModals() {
+      document.getElementById('openProfileEditorBtn')?.addEventListener('click', () => {
+        document.getElementById('editProfileNameInput').value = appState.currentMember;
+        document.getElementById('editProfileStatusInput').value = appState.profileStatus;
+        const modal = document.getElementById('profileEditModal');
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
       });
 
-      document.getElementById('mainChatForm').addEventListener('submit', (e) => {
-        e.preventDefault();
-        const inp = document.getElementById('mainChatInput');
-        if (!inp) return;
-        sendChatMessageText(inp.value, appState.activeChatTarget);
-        inp.value = '';
+      document.getElementById('closeProfileModalBtn')?.addEventListener('click', () => {
+        const modal = document.getElementById('profileEditModal');
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
       });
 
-      document.getElementById('tableInlineChatForm').addEventListener('submit', (e) => {
-        e.preventDefault();
-        const inp = document.getElementById('tableInlineChatInput');
-        if (!inp) return;
-        sendChatMessageText(inp.value, 'PUBLIC');
-        inp.value = '';
+      document.getElementById('profileImageFileInput')?.addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          appState.profileAvatarDataUrl = String(reader.result || '');
+          updateHeaderProfileUI();
+        };
+        reader.readAsDataURL(file);
       });
 
-      poolRuntime.balls = createInitialRackBalls();
-      startSmoothMirrorRenderLoop();
-      updatePowerBarUI();
-      updateAngleReadoutUI();
+      document.getElementById('saveProfileChangesBtn')?.addEventListener('click', () => {
+        const newName = document.getElementById('editProfileNameInput').value.trim();
+        const newStatus = document.getElementById('editProfileStatusInput').value.trim();
+        if (newName) appState.currentMember = newName;
+        if (newStatus) appState.profileStatus = newStatus;
+        persistSessionAndFirebaseLink();
+        updateHeaderProfileUI();
+        registerCurrentRealMember();
+        const modal = document.getElementById('profileEditModal');
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+        showToast('تم حفظ تعديلات الملف الشخصي');
+      });
+
+      document.getElementById('logoutSessionBtn')?.addEventListener('click', () => {
+        markCurrentMemberOffline();
+        localStorage.removeItem(STORAGE_KEYS.session);
+        location.reload();
+      });
+
+      document.getElementById('openFirebaseConfigBtn')?.addEventListener('click', () => {
+        document.getElementById('firebaseUrlInput').value = EMBEDDED_FIREBASE_URL;
+        document.getElementById('firebaseRoomInput').value = appState.firebaseRoom;
+        const modal = document.getElementById('firebaseConfigModal');
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+      });
+
+      document.getElementById('closeFirebaseModalBtn')?.addEventListener('click', () => {
+        const modal = document.getElementById('firebaseConfigModal');
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      });
+
+      document.getElementById('saveFirebaseBtn')?.addEventListener('click', () => {
+        const roomVal = document.getElementById('firebaseRoomInput').value.trim() || EMBEDDED_FIREBASE_ROOM;
+        appState.firebaseRoom = roomVal;
+        persistSessionAndFirebaseLink();
+        connectFirebaseEventStream();
+        const modal = document.getElementById('firebaseConfigModal');
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+        showToast('تم تفعيل المزامنة الفورية');
+      });
+
+      document.getElementById('toggleVoiceChatBtn')?.addEventListener('click', async () => {
+        const btn = document.getElementById('toggleVoiceChatBtn');
+        if (!appState.voiceEnabled) {
+          try {
+            voiceStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            appState.voiceEnabled = true;
+            btn.textContent = 'الدردشة الصوتية: نشط';
+            btn.className = 'px-3.5 py-2 rounded-xl bg-emerald-500 text-slate-950 text-xs font-extrabold transition';
+            showToast('تم تفعيل الميكروفون للدردشة الصوتية');
+          } catch (_) {
+            showToast('تعذر الوصول للميكروفون — تحقق من أذونات المتصفح');
+          }
+        } else {
+          if (voiceStream) {
+            voiceStream.getTracks().forEach(t => t.stop());
+            voiceStream = null;
+          }
+          appState.voiceEnabled = false;
+          btn.textContent = 'الدردشة الصوتية: مغلق';
+          btn.className = 'px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-slate-200 border border-white/15 text-xs font-extrabold transition';
+          showToast('تم إيقاف الدردشة الصوتية');
+        }
+      });
+
+      document.getElementById('acceptInviteBtn')?.addEventListener('click', () => {
+        if (!currentActiveInviteModal) return;
+        const acceptedInv = {
+          ...currentActiveInviteModal,
+          status: 'accepted',
+          responder: appState.currentMember
+        };
+        upsertInviteRecord(acceptedInv);
+        closeIncomingInviteModal();
+        broadcastRealtimeEnvelope({ type: 'POOL_INVITE_RESPONSE', invite: acceptedInv });
+        enterSharedPoolTableAfterAccept(acceptedInv);
+      });
+
+      document.getElementById('declineInviteBtn')?.addEventListener('click', () => {
+        if (!currentActiveInviteModal) return;
+        const declinedInv = {
+          ...currentActiveInviteModal,
+          status: 'declined',
+          responder: appState.currentMember
+        };
+        upsertInviteRecord(declinedInv);
+        closeIncomingInviteModal();
+        broadcastRealtimeEnvelope({ type: 'POOL_INVITE_RESPONSE', invite: declinedInv });
+      });
+    }
+
+    function enterAuthenticatedApp() {
+      document.getElementById('authGateScreen').classList.add('hidden');
+      document.getElementById('mainAppShell').classList.remove('hidden');
+      updateHeaderProfileUI();
+      registerCurrentRealMember();
+      renderRealMembersAndModes();
+      renderAllChatViews();
+      startRealtimeSyncLoop();
+      broadcastRealtimeEnvelope({
+        type: 'MEMBER_JOIN',
+        member: {
+          name: appState.currentMember,
+          status: appState.profileStatus,
+          avatar: appState.profileAvatarDataUrl,
+          room: EMBEDDED_FIREBASE_ROOM,
+          online: true,
+          lastSeen: Date.now()
+        }
+      });
     }
 
     window.addEventListener('DOMContentLoaded', () => {
-      initAuthAndBoot();
+      appState.realMembers = readJsonStorage(STORAGE_KEYS.members, []);
+      appState.messages = readJsonStorage(STORAGE_KEYS.messages, []);
+      appState.invites = readJsonStorage(STORAGE_KEYS.invites, []);
+
       initProfileAndModals();
-      initInviteModalActions();
       initPoolControls();
+      startPoolRenderLoop();
+
+      // التبويبات والتنقل
+      document.getElementById('navChatsTabBtn')?.addEventListener('click', () => switchMainTab('chats'));
+      document.getElementById('navGamesTabBtn')?.addEventListener('click', () => switchMainTab('games'));
+
+      document.getElementById('selectPublicChatBtn')?.addEventListener('click', () => {
+        appState.activeChatTarget = 'PUBLIC';
+        document.getElementById('activeChatTitle').textContent = 'الدردشة العامة المشتركة';
+        document.getElementById('activeChatSubtitle').textContent = 'مراسلة فورية بدون تأخير';
+        document.getElementById('quickInviteActivePeerBtn')?.classList.add('hidden');
+        renderRealMembersAndModes();
+        renderAllChatViews();
+      });
+
+      document.getElementById('quickInviteActivePeerBtn')?.addEventListener('click', () => {
+        if (appState.activeChatTarget && appState.activeChatTarget !== 'PUBLIC') {
+          sendPoolInviteToTarget(appState.activeChatTarget, '1v1');
+        }
+      });
+
+      document.getElementById('mainChatForm')?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const input = document.getElementById('mainChatInput');
+        if (!input) return;
+        sendChatMessage(input.value);
+        input.value = '';
+      });
+
+      document.getElementById('tableInlineChatForm')?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const input = document.getElementById('tableInlineChatInput');
+        if (!input) return;
+        sendChatMessage(input.value, 'PUBLIC');
+        input.value = '';
+      });
+
+      // أزرار الألعاب وأنماط البلياردو
+      document.getElementById('selectPoolGameCardBtn')?.addEventListener('click', openPoolModeSelector);
+      document.getElementById('backToGamesHubBtn')?.addEventListener('click', () => {
+        document.getElementById('poolModeSelectorView').classList.add('hidden');
+        document.getElementById('gamesHubGrid').classList.remove('hidden');
+      });
+
+      const setPoolModeTab = (mode) => {
+        const aiTab = document.getElementById('modeTabAiBtn');
+        const tab1v1 = document.getElementById('modeTab1v1Btn');
+        const tab2v2 = document.getElementById('modeTab2v2Btn');
+        const activeCls = 'py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold bg-amber-400 text-slate-950 transition';
+        const idleCls = 'py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold text-slate-300 hover:text-white transition';
+
+        aiTab.className = mode === 'ai' ? activeCls : idleCls;
+        tab1v1.className = mode === '1v1' ? activeCls : idleCls;
+        tab2v2.className = mode === '2v2' ? activeCls : idleCls;
+
+        document.getElementById('aiModePanel').classList.toggle('hidden', mode !== 'ai');
+        document.getElementById('oneVsOneModePanel').classList.toggle('hidden', mode !== '1v1');
+        document.getElementById('twoVsTwoModePanel').classList.toggle('hidden', mode !== '2v2');
+      };
+
+      document.getElementById('modeTabAiBtn')?.addEventListener('click', () => setPoolModeTab('ai'));
+      document.getElementById('modeTab1v1Btn')?.addEventListener('click', () => setPoolModeTab('1v1'));
+      document.getElementById('modeTab2v2Btn')?.addEventListener('click', () => setPoolModeTab('2v2'));
+
+      document.getElementById('send2v2InviteBtn')?.addEventListener('click', () => {
+        if (!appState.selected2v2Teammate || appState.selected2v2Rivals.length === 0) {
+          showToast('اختر زميلك في الفريق ومنافسًا واحدًا على الأقل');
+          return;
+        }
+        const targets = [appState.selected2v2Teammate, ...appState.selected2v2Rivals];
+        const inv = {
+          id: `inv-2v2-${Date.now()}`,
+          from: appState.currentMember,
+          to: targets[0],
+          targets,
+          matchType: '2v2',
+          matchParticipantsLabel: `${appState.currentMember} و ${appState.selected2v2Teammate} ضد ${appState.selected2v2Rivals.join(' و ')}`,
+          room: EMBEDDED_FIREBASE_ROOM,
+          status: 'pending',
+          createdAt: Date.now()
+        };
+        upsertInviteRecord(inv);
+        showToast('تم إرسال دعوات المباراة الثنائية 2v2');
+        broadcastRealtimeEnvelope({ type: 'POOL_INVITE', invite: inv });
+      });
+
+      document.getElementById('manualOpponentShotBtn')?.addEventListener('click', triggerAiShotIfNeeded);
+      document.getElementById('resetPoolMatchBtn')?.addEventListener('click', () => {
+        resetPoolBallsAndState(false);
+        if (poolRuntime.matchType !== 'ai') pushLivePoolSnapshotNow(true);
+      });
+      document.getElementById('exitPoolTableBtn')?.addEventListener('click', () => {
+        poolRuntime.inTable = false;
+        activeMatchChannelId = '';
+        document.getElementById('poolTableView').classList.add('hidden');
+        document.getElementById('gamesHubGrid').classList.remove('hidden');
+      });
+
+      // نموذج تسجيل الدخول وحفظ الجلسة تلقائيًا
+      document.getElementById('authLoginForm')?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const nameVal = document.getElementById('loginNameInput').value.trim();
+        const secretVal = document.getElementById('loginSecretInput').value.trim();
+        const errEl = document.getElementById('authErrorMsg');
+
+        if (!nameVal) {
+          errEl.textContent = 'يرجى إدخال اسمك الحقيقي.';
+          errEl.classList.remove('hidden');
+          return;
+        }
+        if (secretVal !== PERMANENT_SECRET_CODE) {
+          errEl.textContent = 'الرمز السري غير صحيح.';
+          errEl.classList.remove('hidden');
+          return;
+        }
+
+        errEl.classList.add('hidden');
+        appState.authenticated = true;
+        appState.currentMember = nameVal;
+        persistSessionAndFirebaseLink();
+        enterAuthenticatedApp();
+      });
+
+      // استرجاع الجلسة المحفوظة مباشرة عند تحديث الصفحة
+      const savedSession = readJsonStorage(STORAGE_KEYS.session, null);
+      if (savedSession && savedSession.authenticated && savedSession.currentMember) {
+        appState.authenticated = true;
+        appState.currentMember = savedSession.currentMember;
+        appState.profileStatus = savedSession.profileStatus || 'متصل وجاهز للعب';
+        appState.profileAvatarDataUrl = savedSession.profileAvatarDataUrl || '';
+        appState.firebaseRoom = savedSession.firebaseRoom || EMBEDDED_FIREBASE_ROOM;
+        enterAuthenticatedApp();
+      }
     });
   </script>
 </body>
