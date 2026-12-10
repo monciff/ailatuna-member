@@ -1013,7 +1013,7 @@
 
     function buildFirebaseRoomBaseUrl() {
       const cleanBase = EMBEDDED_FIREBASE_URL.replace(/\/+$/, '');
-      const cleanRoom = encodeURIComponent(EMBEDED_FIREBASE_ROOM);
+      const cleanRoom = encodeURIComponent(EMBEDDED_FIREBASE_ROOM);
       return `${cleanBase}/monci_rooms/${cleanRoom}`;
     }
 
