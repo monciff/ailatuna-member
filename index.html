@@ -796,6 +796,82 @@
       } catch (_) {}
     }
 
+    function serializePoolSnapshotForSync() {
+      return {
+        cueAngle: poolRuntime.cueAngle,
+        shotPower: poolRuntime.shotPower,
+        turn: poolRuntime.turn,
+        humanGroup: poolRuntime.humanGroup,
+        opponentGroup: poolRuntime.opponentGroup,
+        gameOver: poolRuntime.gameOver,
+        matchType: poolRuntime.matchType,
+        matchParticipantsLabel: poolRuntime.matchParticipantsLabel,
+        balls: poolRuntime.balls.map(b => ({
+          id: b.id,
+          number: b.number,
+          type: b.type,
+          x: Number(b.x.toFixed(2)),
+          y: Number(b.y.toFixed(2)),
+          vx: Number(b.vx.toFixed(3)),
+          vy: Number(b.vy.toFixed(3)),
+          pocketed: Boolean(b.pocketed),
+          color: b.color,
+          spinAngle: Number((b.spinAngle || 0).toFixed(3))
+        }))
+      };
+    }
+
+    function applyPoolSnapshotFromRemote(snap) {
+      if (!snap || !Array.isArray(snap.balls)) return;
+      if (typeof snap.cueAngle === 'number') poolRuntime.cueAngle = snap.cueAngle;
+      if (typeof snap.shotPower === 'number') poolRuntime.shotPower = snap.shotPower;
+      if (snap.turn) poolRuntime.turn = snap.turn;
+      if ('humanGroup' in snap) poolRuntime.humanGroup = snap.humanGroup;
+      if ('opponentGroup' in snap) poolRuntime.opponentGroup = snap.opponentGroup;
+      if (typeof snap.gameOver === 'boolean') poolRuntime.gameOver = snap.gameOver;
+      if (snap.matchType) poolRuntime.matchType = snap.matchType;
+      if (snap.matchParticipantsLabel) poolRuntime.matchParticipantsLabel = snap.matchParticipantsLabel;
+
+      poolRuntime.balls = snap.balls.map(b => ({
+        id: b.id,
+        number: b.number,
+        type: b.type,
+        x: Number(b.x) || 0,
+        y: Number(b.y) || 0,
+        vx: Number(b.vx) || 0,
+        vy: Number(b.vy) || 0,
+        pocketed: Boolean(b.pocketed),
+        color: b.color || '#f8fafc',
+        spinAngle: Number(b.spinAngle) || 0,
+        spinAxisX: 0,
+        spinAxisY: 1
+      }));
+
+      const anyBallMoving = poolRuntime.balls.some(b => !b.pocketed && (Math.abs(b.vx) > 0.05 || Math.abs(b.vy) > 0.05));
+      if (anyBallMoving && !poolRuntime.isAnimating) {
+        poolRuntime.isAnimating = true;
+        stepPoolPhysicsLoop();
+      } else if (!anyBallMoving) {
+        poolRuntime.isAnimating = false;
+      }
+
+      updateAngleReadoutUI();
+      updatePowerBarUI();
+      updatePoolTurnUI();
+      if (poolRuntime.inTable) {
+        drawPoolTable();
+      }
+    }
+
+    function pushLivePoolSnapshotNow(force = false) {
+      if (!poolRuntime.inTable) return;
+      const now = Date.now();
+      if (!force && now - pushLivePoolSnapshotNow._lastSent < 35) return;
+      pushLivePoolSnapshotNow._lastSent = now;
+      broadcastZeroLagEvent('pool_live_snapshot', serializePoolSnapshotForSync());
+    }
+    pushLivePoolSnapshotNow._lastSent = 0;
+
     // استماع فوري لتحديثات Firebase Realtime Database عند وجود رابط
     let firebasePollTimer = null;
     let lastRemoteTs = 0;
@@ -1117,7 +1193,7 @@
       };
 
       syncSharedMembersAndLive();
-      firebasePollTimer = setInterval(syncSharedMembersAndLive, 120);
+      firebasePollTimer = setInterval(syncSharedMembersAndLive, 35);
     }
 
     function stopFirebaseRealtimePolling() {
@@ -1145,6 +1221,10 @@
         processInviteRecordUpdate(msg.payload);
       } else if (msg.type === 'private_dm') {
         applyIncomingPrivateMessage(msg.payload);
+      } else if (msg.type === 'pool_live_snapshot') {
+        applyPoolSnapshotFromRemote(msg.payload);
+      } else if (msg.type === 'pool_reset_sync') {
+        resetPoolBallsAndState(true);
       } else if (msg.type === 'pool_aim_sync') {
         if (msg.payload && typeof msg.payload.cueAngle === 'number') {
           poolRuntime.cueAngle = msg.payload.cueAngle;
@@ -2584,6 +2664,7 @@
           cueAngle: poolRuntime.cueAngle,
           shotPower: effectivePower
         });
+        pushLivePoolSnapshotNow(true);
       }
 
       stepPoolPhysicsLoop();
@@ -2691,6 +2772,7 @@
       }
 
       drawPoolTable();
+      pushLivePoolSnapshotNow(false);
 
       if (anyMoving) {
         poolRuntime.animFrameId = requestAnimationFrame(stepPoolPhysicsLoop);
@@ -2698,6 +2780,7 @@
         poolRuntime.isAnimating = false;
         poolRuntime.animFrameId = null;
         evaluatePoolShotRules();
+        pushLivePoolSnapshotNow(true);
       }
     }
 
@@ -2817,10 +2900,7 @@
         poolRuntime.shotPower = Math.max(0, Math.min(100, ratio * 100));
         updatePowerBarUI();
         drawPoolTable();
-        broadcastZeroLagEvent('pool_aim_sync', {
-          cueAngle: poolRuntime.cueAngle,
-          shotPower: poolRuntime.shotPower
-        });
+        pushLivePoolSnapshotNow(false);
       };
 
       const finishPowerDragAndShoot = () => {
@@ -2855,10 +2935,7 @@
         poolRuntime.cueAngle += deltaY * 0.0042;
         updateAngleReadoutUI();
         drawPoolTable();
-        broadcastZeroLagEvent('pool_aim_sync', {
-          cueAngle: poolRuntime.cueAngle,
-          shotPower: poolRuntime.shotPower
-        });
+        pushLivePoolSnapshotNow(false);
       };
 
       if (angleWheel) {
@@ -2906,10 +2983,7 @@
           poolRuntime.cueAngle += (dx + dy) * 0.005;
           updateAngleReadoutUI();
           drawPoolTable();
-          broadcastZeroLagEvent('pool_aim_sync', {
-            cueAngle: poolRuntime.cueAngle,
-            shotPower: poolRuntime.shotPower
-          });
+          pushLivePoolSnapshotNow(false);
         }
       });
 
@@ -2929,10 +3003,7 @@
           poolRuntime.cueAngle += (dx + dy) * 0.005;
           updateAngleReadoutUI();
           drawPoolTable();
-          broadcastZeroLagEvent('pool_aim_sync', {
-            cueAngle: poolRuntime.cueAngle,
-            shotPower: poolRuntime.shotPower
-          });
+          pushLivePoolSnapshotNow(false);
         }
       }, { passive: true });
 
