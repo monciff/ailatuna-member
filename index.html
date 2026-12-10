@@ -304,9 +304,9 @@
           <input id="loginSecretInput" type="password" required value="0670065406" class="w-full rounded-2xl bg-slate-950/90 border border-white/15 px-4 py-3 text-sm text-amber-300 font-bold tracking-wider focus:outline-none focus:border-amber-400" placeholder="0670065406" />
         </div>
 
-        <div>
-          <label class="block text-xs font-bold text-slate-300 mb-1.5">رابط Firebase المشترك (اختياري هنا ويمكن تعديله لاحقًا)</label>
-          <input id="loginFirebaseUrlInput" type="url" dir="ltr" class="w-full rounded-2xl bg-slate-950/90 border border-white/15 px-4 py-2.5 text-xs text-emerald-300 focus:outline-none focus:border-amber-400" placeholder="https://...-rtdb.firebaseio.com" />
+        <div class="text-xs text-emerald-300 bg-emerald-500/10 border border-emerald-400/25 rounded-2xl px-4 py-2.5 flex items-center justify-between">
+          <span>الاتصال المباشر مدمج تلقائيًا</span>
+          <span class="font-extrabold">نشط</span>
         </div>
 
         <p id="authErrorMsg" class="text-xs font-bold text-rose-400 hidden"></p>
@@ -654,14 +654,16 @@
     };
 
     const PERMANENT_SECRET_CODE = '0670065406';
+    const EMBEDDED_FIREBASE_URL = 'https://monciff-6095b-default-rtdb.firebaseio.com';
+    const EMBEDDED_FIREBASE_ROOM = 'monci-main-room';
 
     const appState = {
       authenticated: false,
       currentMember: '',
       profileStatus: 'متصل وجاهز للعب',
       profileAvatarDataUrl: '',
-      firebaseUrl: '',
-      firebaseRoom: 'monci-arena-1',
+      firebaseUrl: EMBEDDED_FIREBASE_URL,
+      firebaseRoom: EMBEDDED_FIREBASE_ROOM,
       activeTab: 'chats', // 'chats' | 'games'
       activeChatTarget: 'PUBLIC', // 'PUBLIC' | اسم عضو حقيقي
       realMembers: [], // فارغة حتى يدخل أعضاء حقيقيون
@@ -675,11 +677,14 @@
     let voiceStream = null;
     let firebasePollTimer = null;
     let lastRemoteTs = 0;
+    let lastRemotePresenceTs = 0;
+    let lastRemoteChatTs = 0;
+    let lastRemoteInviteTs = 0;
 
-    function showToast(msg) {
+    function showToast(message) {
       const el = document.getElementById('toastBanner');
       if (!el) return;
-      el.textContent = msg;
+      el.textContent = message;
       el.classList.remove('hidden');
       clearTimeout(el._timer);
       el._timer = setTimeout(() => {
@@ -726,33 +731,36 @@
     }
 
     function persistSessionAndFirebaseLink() {
+      appState.firebaseUrl = EMBEDDED_FIREBASE_URL;
+      appState.firebaseRoom = EMBEDDED_FIREBASE_ROOM;
       writeJsonStorage(STORAGE_KEYS.session, {
         authenticated: appState.authenticated,
         currentMember: appState.currentMember,
         profileStatus: appState.profileStatus,
         profileAvatarDataUrl: appState.profileAvatarDataUrl,
-        firebaseUrl: appState.firebaseUrl,
-        firebaseRoom: appState.firebaseRoom
+        firebaseUrl: EMBEDDED_FIREBASE_URL,
+        firebaseRoom: EMBEDDED_FIREBASE_ROOM
       });
     }
 
     function registerCurrentRealMember() {
       if (!appState.authenticated || !appState.currentMember) return;
       const now = Date.now();
-      const existingIdx = appState.realMembers.findIndex(m => m.name === appState.currentMember);
       const memberRecord = {
         name: appState.currentMember,
         status: appState.profileStatus || 'متصل',
         avatar: appState.profileAvatarDataUrl || '',
-        room: appState.firebaseRoom || 'monci-arena-1',
+        room: EMBEDDED_FIREBASE_ROOM,
         lastSeen: now
       };
+      const existingIdx = appState.realMembers.findIndex(m => m.name === appState.currentMember);
       if (existingIdx >= 0) {
         appState.realMembers[existingIdx] = memberRecord;
       } else {
         appState.realMembers.push(memberRecord);
       }
       writeJsonStorage(STORAGE_KEYS.members, appState.realMembers);
+      pushMemberPresenceToFirebase(memberRecord);
     }
 
     function updateHeaderProfileUI() {
@@ -765,12 +773,163 @@
       );
 
       const syncPill = document.getElementById('syncStatusPill');
-      if (appState.firebaseUrl) {
-        syncPill.textContent = `Firebase متصل (${appState.firebaseRoom})`;
-        syncPill.className = 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30';
-      } else {
-        syncPill.textContent = 'مزامنة فورية محلية';
-        syncPill.className = 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-400/15 text-amber-300 border border-amber-400/30';
+      syncPill.textContent = 'متصل مباشرة بالشبكة';
+      syncPill.className = 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30';
+    }
+
+    function initProfileAndModals() {
+      const profileModal = document.getElementById('profileEditModal');
+      const openProfileBtn = document.getElementById('openProfileEditorBtn');
+      const closeProfileBtn = document.getElementById('closeProfileModalBtn');
+      const saveProfileBtn = document.getElementById('saveProfileChangesBtn');
+      const logoutBtn = document.getElementById('logoutSessionBtn');
+      const fileInput = document.getElementById('profileImageFileInput');
+      const nameInput = document.getElementById('editProfileNameInput');
+      const statusInput = document.getElementById('editProfileStatusInput');
+      const previewBox = document.getElementById('editAvatarPreview');
+
+      let draftAvatar = appState.profileAvatarDataUrl || '';
+
+      const syncDraftPreview = () => {
+        const previewName = (nameInput && nameInput.value.trim()) || appState.currentMember || 'M';
+        renderAvatarInto(previewBox, previewName, draftAvatar);
+      };
+
+      if (openProfileBtn && profileModal) {
+        openProfileBtn.addEventListener('click', () => {
+          draftAvatar = appState.profileAvatarDataUrl || '';
+          if (nameInput) nameInput.value = appState.currentMember || '';
+          if (statusInput) statusInput.value = appState.profileStatus || '';
+          syncDraftPreview();
+          profileModal.classList.remove('hidden');
+          profileModal.classList.add('flex');
+        });
+      }
+
+      if (closeProfileBtn && profileModal) {
+        closeProfileBtn.addEventListener('click', () => {
+          profileModal.classList.add('hidden');
+          profileModal.classList.remove('flex');
+        });
+      }
+
+      if (nameInput) {
+        nameInput.addEventListener('input', syncDraftPreview);
+      }
+
+      if (fileInput) {
+        fileInput.addEventListener('change', (e) => {
+          const file = e.target.files && e.target.files[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = () => {
+            draftAvatar = typeof reader.result === 'string' ? reader.result : '';
+            syncDraftPreview();
+          };
+          reader.readAsDataURL(file);
+        });
+      }
+
+      if (saveProfileBtn && profileModal) {
+        saveProfileBtn.addEventListener('click', () => {
+          const nextName = (nameInput && nameInput.value.trim()) || appState.currentMember;
+          const nextStatus = (statusInput && statusInput.value.trim()) || 'متصل وجاهز للعب';
+          appState.currentMember = nextName;
+          appState.profileStatus = nextStatus;
+          appState.profileAvatarDataUrl = draftAvatar;
+          persistSessionAndFirebaseLink();
+          registerCurrentRealMember();
+          updateHeaderProfileUI();
+          renderRealMembersAndModes();
+          profileModal.classList.add('hidden');
+          profileModal.classList.remove('flex');
+          showToast('تم حفظ تعديلات الملف الشخصي');
+        });
+      }
+
+      if (logoutBtn) {
+        logoutBtn.addEventListener('click', () => {
+          appState.authenticated = false;
+          persistSessionAndFirebaseLink();
+          if (profileModal) {
+            profileModal.classList.add('hidden');
+            profileModal.classList.remove('flex');
+          }
+          document.getElementById('mainAppShell').classList.add('hidden');
+          document.getElementById('authGateScreen').classList.remove('hidden');
+        });
+      }
+
+      const fbModal = document.getElementById('firebaseConfigModal');
+      const openFbBtn = document.getElementById('openFirebaseConfigBtn');
+      const closeFbBtn = document.getElementById('closeFirebaseModalBtn');
+      const saveFbBtn = document.getElementById('saveFirebaseBtn');
+      const clearFbBtn = document.getElementById('clearFirebaseBtn');
+      const fbUrlInput = document.getElementById('firebaseUrlInput');
+      const fbRoomInput = document.getElementById('firebaseRoomInput');
+
+      if (openFbBtn && fbModal) {
+        openFbBtn.addEventListener('click', () => {
+          if (fbUrlInput) fbUrlInput.value = EMBEDDED_FIREBASE_URL;
+          if (fbRoomInput) fbRoomInput.value = EMBEDDED_FIREBASE_ROOM;
+          fbModal.classList.remove('hidden');
+          fbModal.classList.add('flex');
+        });
+      }
+
+      if (closeFbBtn && fbModal) {
+        closeFbBtn.addEventListener('click', () => {
+          fbModal.classList.add('hidden');
+          fbModal.classList.remove('flex');
+        });
+      }
+
+      if (saveFbBtn && fbModal) {
+        saveFbBtn.addEventListener('click', () => {
+          persistSessionAndFirebaseLink();
+          updateHeaderProfileUI();
+          registerCurrentRealMember();
+          fbModal.classList.add('hidden');
+          fbModal.classList.remove('flex');
+          showToast('رابط Firebase مدمج ومفعل تلقائيًا');
+        });
+      }
+
+      if (clearFbBtn) {
+        clearFbBtn.addEventListener('click', () => {
+          if (fbUrlInput) fbUrlInput.value = EMBEDDED_FIREBASE_URL;
+          if (fbRoomInput) fbRoomInput.value = EMBEDDED_FIREBASE_ROOM;
+          persistSessionAndFirebaseLink();
+          showToast('تم إبقاء الرابط المدمج المشترك نشطًا');
+        });
+      }
+
+      const voiceBtn = document.getElementById('toggleVoiceChatBtn');
+      if (voiceBtn) {
+        voiceBtn.addEventListener('click', async () => {
+          if (!appState.voiceEnabled) {
+            try {
+              if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+                voiceStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+              }
+              appState.voiceEnabled = true;
+              voiceBtn.textContent = 'الدردشة الصوتية: نشط';
+              voiceBtn.className = 'px-3.5 py-2 rounded-xl bg-emerald-500/25 hover:bg-emerald-500/35 text-emerald-200 border border-emerald-400/40 text-xs font-extrabold transition';
+              showToast('تم تفعيل الميكروفون للدردشة الصوتية');
+            } catch (_) {
+              showToast('تعذر الوصول للميكروفون، تحقق من صلاحيات المتصفح');
+            }
+          } else {
+            if (voiceStream) {
+              voiceStream.getTracks().forEach(t => t.stop());
+              voiceStream = null;
+            }
+            appState.voiceEnabled = false;
+            voiceBtn.textContent = 'الدردشة الصوتية: مغلق';
+            voiceBtn.className = 'px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-slate-200 border border-white/15 text-xs font-extrabold transition';
+            showToast('تم إيقاف الدردشة الصوتية');
+          }
+        });
       }
     }
 
@@ -788,8 +947,8 @@
         appState.currentMember = savedSession.currentMember;
         appState.profileStatus = savedSession.profileStatus || 'متصل وجاهز للعب';
         appState.profileAvatarDataUrl = savedSession.profileAvatarDataUrl || '';
-        appState.firebaseUrl = savedSession.firebaseUrl || '';
-        appState.firebaseRoom = savedSession.firebaseRoom || 'monci-arena-1';
+        appState.firebaseUrl = EMBEDDED_FIREBASE_URL;
+        appState.firebaseRoom = EMBEDDED_FIREBASE_ROOM;
         enterMainAppImmediately();
         return;
       }
@@ -801,7 +960,6 @@
         e.preventDefault();
         const nameVal = document.getElementById('loginNameInput').value.trim();
         const secretVal = document.getElementById('loginSecretInput').value.trim();
-        const fbUrlVal = document.getElementById('loginFirebaseUrlInput').value.trim();
         const errEl = document.getElementById('authErrorMsg');
 
         if (!nameVal) {
@@ -818,9 +976,8 @@
         errEl.classList.add('hidden');
         appState.authenticated = true;
         appState.currentMember = nameVal;
-        if (fbUrlVal) {
-          appState.firebaseUrl = fbUrlVal;
-        }
+        appState.firebaseUrl = EMBEDDED_FIREBASE_URL;
+        appState.firebaseRoom = EMBEDDED_FIREBASE_ROOM;
         persistSessionAndFirebaseLink();
         enterMainAppImmediately();
       });
@@ -835,168 +992,14 @@
       renderAllChatViews();
       switchMainTab('chats');
       startRealtimeSyncLoop();
-    }
-
-    // =========================================================================
-    // 3. تعديل الملف الشخصي + إعداد Firebase + الدردشة الصوتية
-    // =========================================================================
-    function initProfileAndModals() {
-      const profileModal = document.getElementById('profileEditModal');
-      const openBtn = document.getElementById('openProfileEditorBtn');
-      const closeBtn = document.getElementById('closeProfileModalBtn');
-      const fileInput = document.getElementById('profileImageFileInput');
-      const nameInput = document.getElementById('editProfileNameInput');
-      const statusInput = document.getElementById('editProfileStatusInput');
-      const saveBtn = document.getElementById('saveProfileChangesBtn');
-      const logoutBtn = document.getElementById('logoutSessionBtn');
-
-      let tempAvatar = appState.profileAvatarDataUrl;
-
-      openBtn.addEventListener('click', () => {
-        tempAvatar = appState.profileAvatarDataUrl;
-        nameInput.value = appState.currentMember;
-        statusInput.value = appState.profileStatus;
-        renderAvatarInto(document.getElementById('editAvatarPreview'), nameInput.value, tempAvatar);
-        profileModal.classList.remove('hidden');
-        profileModal.classList.add('flex');
-      });
-
-      closeBtn.addEventListener('click', () => {
-        profileModal.classList.add('hidden');
-        profileModal.classList.remove('flex');
-      });
-
-      fileInput.addEventListener('change', (e) => {
-        const file = e.target.files && e.target.files[0];
-        if (!file) return;
-        const reader = new FileReader();
-        reader.onload = () => {
-          tempAvatar = typeof reader.result === 'string' ? reader.result : '';
-          renderAvatarInto(document.getElementById('editAvatarPreview'), nameInput.value, tempAvatar);
-        };
-        reader.readAsDataURL(file);
-      });
-
-      saveBtn.addEventListener('click', () => {
-        const newName = nameInput.value.trim();
-        if (!newName) {
-          showToast('الاسم لا يمكن أن يكون فارغًا');
-          return;
-        }
-        const oldName = appState.currentMember;
-        appState.currentMember = newName;
-        appState.profileStatus = statusInput.value.trim() || 'متصل';
-        appState.profileAvatarDataUrl = tempAvatar;
-
-        appState.realMembers = appState.realMembers.filter(m => m.name !== oldName);
-        persistSessionAndFirebaseLink();
-        registerCurrentRealMember();
-        updateHeaderProfileUI();
-        renderRealMembersAndModes();
-        broadcastRealtimeEnvelope({
-          type: 'MEMBER_JOIN',
-          member: {
-            name: appState.currentMember,
-            status: appState.profileStatus,
-            avatar: appState.profileAvatarDataUrl,
-            room: appState.firebaseRoom,
-            lastSeen: Date.now()
-          }
-        });
-        profileModal.classList.add('hidden');
-        profileModal.classList.remove('flex');
-        showToast('تم حفظ تعديلات الملف الشخصي');
-      });
-
-      logoutBtn.addEventListener('click', () => {
-        appState.authenticated = false;
-        persistSessionAndFirebaseLink();
-        window.location.reload();
-      });
-
-      // نافذة رابط Firebase
-      const fbModal = document.getElementById('firebaseConfigModal');
-      document.getElementById('openFirebaseConfigBtn').addEventListener('click', () => {
-        document.getElementById('firebaseUrlInput').value = appState.firebaseUrl || '';
-        document.getElementById('firebaseRoomInput').value = appState.firebaseRoom || 'monci-arena-1';
-        fbModal.classList.remove('hidden');
-        fbModal.classList.add('flex');
-      });
-
-      document.getElementById('closeFirebaseModalBtn').addEventListener('click', () => {
-        fbModal.classList.add('hidden');
-        fbModal.classList.remove('flex');
-      });
-
-      document.getElementById('saveFirebaseBtn').addEventListener('click', () => {
-        const rawUrl = document.getElementById('firebaseUrlInput').value.trim().replace(/\/+$/, '');
-        const roomVal = document.getElementById('firebaseRoomInput').value.trim() || 'monci-arena-1';
-        appState.firebaseUrl = rawUrl;
-        appState.firebaseRoom = roomVal;
-        persistSessionAndFirebaseLink();
-        registerCurrentRealMember();
-        updateHeaderProfileUI();
-        renderRealMembersAndModes();
-        broadcastRealtimeEnvelope({
-          type: 'MEMBER_JOIN',
-          member: {
-            name: appState.currentMember,
-            status: appState.profileStatus,
-            avatar: appState.profileAvatarDataUrl,
-            room: appState.firebaseRoom,
-            lastSeen: Date.now()
-          }
-        });
-        fbModal.classList.add('hidden');
-        fbModal.classList.remove('flex');
-        showToast('تم حفظ رابط Firebase وتفعيل المزامنة الدائمة');
-      });
-
-      document.getElementById('clearFirebaseBtn').addEventListener('click', () => {
-        document.getElementById('firebaseUrlInput').value = '';
-        appState.firebaseUrl = '';
-        persistSessionAndFirebaseLink();
-        updateHeaderProfileUI();
-        showToast('تم مسح رابط Firebase');
-      });
-
-      // الدردشة الصوتية أثناء اللعب
-      const voiceBtn = document.getElementById('toggleVoiceChatBtn');
-      voiceBtn.addEventListener('click', async () => {
-        if (!appState.voiceEnabled) {
-          try {
-            if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-              voiceStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
-            }
-            appState.voiceEnabled = true;
-            voiceBtn.textContent = 'الدردشة الصوتية: نشط (ميكروفون)';
-            voiceBtn.className = 'px-3.5 py-2 rounded-xl bg-emerald-500 text-slate-950 text-xs font-extrabold transition shadow-md';
-            broadcastRealtimeEnvelope({
-              type: 'CHAT_MSG',
-              msg: {
-                id: 'v-' + Date.now(),
-                sender: appState.currentMember,
-                target: appState.activeChatTarget,
-                text: '🎙️ قام بتشغيل الدردشة الصوتية المباشرة',
-                ts: Date.now()
-              }
-            });
-            showToast('تم تفعيل الدردشة الصوتية');
-          } catch (_) {
-            appState.voiceEnabled = true;
-            voiceBtn.textContent = 'الدردشة الصوتية: نشط';
-            voiceBtn.className = 'px-3.5 py-2 rounded-xl bg-emerald-500 text-slate-950 text-xs font-extrabold transition';
-            showToast('تم تفعيل وضع الدردشة الصوتية');
-          }
-        } else {
-          if (voiceStream) {
-            voiceStream.getTracks().forEach(t => t.stop());
-            voiceStream = null;
-          }
-          appState.voiceEnabled = false;
-          voiceBtn.textContent = 'الدردشة الصوتية: مغلق';
-          voiceBtn.className = 'px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-slate-200 border border-white/15 text-xs font-extrabold transition';
-          showToast('تم إيقاف الدردشة الصوتية');
+      broadcastRealtimeEnvelope({
+        type: 'MEMBER_JOIN',
+        member: {
+          name: appState.currentMember,
+          status: appState.profileStatus,
+          avatar: appState.profileAvatarDataUrl,
+          room: EMBEDDED_FIREBASE_ROOM,
+          lastSeen: Date.now()
         }
       });
     }
@@ -1008,20 +1011,68 @@
       ? new BroadcastChannel('monci_live_sync_v1')
       : null;
 
+    function buildFirebaseRoomBaseUrl() {
+      const cleanBase = EMBEDDED_FIREBASE_URL.replace(/\/+$/, '');
+      const cleanRoom = encodeURIComponent(EMBEDED_FIREBASE_ROOM);
+      return `${cleanBase}/monci_rooms/${cleanRoom}`;
+    }
+
     function buildFirebaseEndpoint() {
-      if (!appState.firebaseUrl) return '';
-      const cleanBase = appState.firebaseUrl.replace(/\/+$/, '');
-      const cleanRoom = encodeURIComponent(appState.firebaseRoom || 'monci-arena-1');
-      return `${cleanBase}/monci_rooms/${cleanRoom}/live.json`;
+      return `${buildFirebaseRoomBaseUrl()}/live.json`;
+    }
+
+    function sanitizeMemberKey(name) {
+      return encodeURIComponent(String(name || 'member').trim().replace(/[.#$/[\]]/g, '_'));
+    }
+
+    function pushMemberPresenceToFirebase(memberRecord) {
+      if (!memberRecord || !memberRecord.name) return;
+      const memberUrl = `${buildFirebaseRoomBaseUrl()}/members/${sanitizeMemberKey(memberRecord.name)}.json`;
+      fetch(memberUrl, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...memberRecord,
+          lastSeen: Date.now()
+        })
+      }).catch(() => {});
+    }
+
+    function pushChatMessageToFirebase(msgObj) {
+      if (!msgObj || !msgObj.id) return;
+      const msgUrl = `${buildFirebaseRoomBaseUrl()}/messages/${encodeURIComponent(msgObj.id)}.json`;
+      fetch(msgUrl, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(msgObj)
+      }).catch(() => {});
+    }
+
+    function pushInviteToFirebase(inv) {
+      if (!inv || !inv.id) return;
+      const invUrl = `${buildFirebaseRoomBaseUrl()}/invites/${encodeURIComponent(inv.id)}.json`;
+      fetch(invUrl, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(inv)
+      }).catch(() => {});
     }
 
     function broadcastRealtimeEnvelope(payload) {
       const envelope = {
         ...payload,
         sender: appState.currentMember,
-        room: appState.firebaseRoom || 'monci-arena-1',
+        room: EMBEDDED_FIREBASE_ROOM,
         ts: Date.now() + Math.random() * 0.01
       };
+
+      if (payload.type === 'MEMBER_JOIN' && payload.member) {
+        pushMemberPresenceToFirebase(payload.member);
+      } else if (payload.type === 'CHAT_MSG' && payload.msg) {
+        pushChatMessageToFirebase(payload.msg);
+      } else if ((payload.type === 'POOL_INVITE' || payload.type === 'POOL_INVITE_RESPONSE') && payload.invite) {
+        pushInviteToFirebase(payload.invite);
+      }
 
       if (liveBroadcastChannel) {
         try {
@@ -1128,22 +1179,112 @@
       if (firebasePollTimer) clearInterval(firebasePollTimer);
 
       const pollTick = async () => {
-        registerCurrentRealMember();
-        const endpoint = buildFirebaseEndpoint();
-        if (!endpoint) return;
+        if (!appState.authenticated || !appState.currentMember) return;
+        const now = Date.now();
+        if (now - lastRemotePresenceTs > 2500) {
+          lastRemotePresenceTs = now;
+          registerCurrentRealMember();
+        }
+
+        const baseRoomUrl = buildFirebaseRoomBaseUrl();
         try {
-          const res = await fetch(endpoint, { cache: 'no-store' });
-          if (!res.ok) return;
-          const remoteData = await res.json();
-          if (remoteData && remoteData.sender && remoteData.sender !== appState.currentMember && remoteData.ts && remoteData.ts !== lastRemoteTs) {
-            lastRemoteTs = remoteData.ts;
-            handleIncomingRealtimeEnvelope(remoteData);
+          const [liveRes, membersRes, msgsRes, invsRes] = await Promise.all([
+            fetch(`${baseRoomUrl}/live.json`, { cache: 'no-store' }).catch(() => null),
+            fetch(`${baseRoomUrl}/members.json`, { cache: 'no-store' }).catch(() => null),
+            fetch(`${baseRoomUrl}/messages.json`, { cache: 'no-store' }).catch(() => null),
+            fetch(`${baseRoomUrl}/invites.json`, { cache: 'no-store' }).catch(() => null)
+          ]);
+
+          if (membersRes && membersRes.ok) {
+            const membersObj = await membersRes.json();
+            if (membersObj && typeof membersObj === 'object') {
+              const cutoff = Date.now() - 45000;
+              const remoteList = Object.values(membersObj)
+                .filter(m => m && m.name && (!m.lastSeen || m.lastSeen >= cutoff));
+              if (remoteList.length > 0) {
+                const mergedMap = new Map();
+                for (const m of remoteList) {
+                  mergedMap.set(m.name, m);
+                }
+                if (appState.currentMember) {
+                  mergedMap.set(appState.currentMember, {
+                    name: appState.currentMember,
+                    status: appState.profileStatus || 'متصل',
+                    avatar: appState.profileAvatarDataUrl || '',
+                    room: EMBEDDED_FIREBASE_ROOM,
+                    lastSeen: Date.now()
+                  });
+                }
+                appState.realMembers = Array.from(mergedMap.values());
+                writeJsonStorage(STORAGE_KEYS.members, appState.realMembers);
+                renderRealMembersAndModes();
+              }
+            }
+          }
+
+          if (msgsRes && msgsRes.ok) {
+            const msgsObj = await msgsRes.json();
+            if (msgsObj && typeof msgsObj === 'object') {
+              const remoteMsgs = Object.values(msgsObj)
+                .filter(m => m && m.id && m.text)
+                .sort((a, b) => (a.ts || 0) - (b.ts || 0));
+              if (remoteMsgs.length > 0) {
+                const msgMap = new Map();
+                for (const m of appState.messages) msgMap.set(m.id, m);
+                for (const m of remoteMsgs) msgMap.set(m.id, m);
+                const sortedAll = Array.from(msgMap.values()).sort((a, b) => (a.ts || 0) - (b.ts || 0));
+                if (sortedAll.length !== appState.messages.length || (sortedAll[sortedAll.length - 1]?.ts || 0) > lastRemoteChatTs) {
+                  lastRemoteChatTs = sortedAll[sortedAll.length - 1]?.ts || Date.now();
+                  appState.messages = sortedAll;
+                  writeJsonStorage(STORAGE_KEYS.messages, appState.messages);
+                  renderAllChatViews();
+                }
+              }
+            }
+          }
+
+          if (invsRes && invsRes.ok) {
+            const invsObj = await invsRes.json();
+            if (invsObj && typeof invsObj === 'object') {
+              const invList = Object.values(invsObj).filter(x => x && x.id);
+              for (const inv of invList) {
+                const prev = appState.invites.find(x => x.id === inv.id);
+                const targets = Array.isArray(inv.targets) ? inv.targets : [inv.to];
+                if (inv.status === 'pending' && targets.includes(appState.currentMember) && inv.from !== appState.currentMember) {
+                  const invTs = inv.createdAt || 0;
+                  if (!prev && invTs > lastRemoteInviteTs) {
+                    lastRemoteInviteTs = invTs;
+                    upsertInviteRecord(inv);
+                    presentIncomingInviteModal(inv);
+                  }
+                } else if (inv.status === 'accepted' && inv.from === appState.currentMember) {
+                  if (!prev || prev.status !== 'accepted') {
+                    upsertInviteRecord(inv);
+                    showToast(`قبل ${inv.responder || 'المنافس'} الدعوة — جاري الانتقال إلى الطاولة`);
+                    enterSharedPoolTableAfterAccept(inv);
+                  }
+                } else if (inv.status === 'declined' && inv.from === appState.currentMember) {
+                  if (!prev || prev.status !== 'declined') {
+                    upsertInviteRecord(inv);
+                    showToast(`رفض ${inv.responder || 'المنافس'} دعوة اللعب`);
+                  }
+                }
+              }
+            }
+          }
+
+          if (liveRes && liveRes.ok) {
+            const remoteData = await liveRes.json();
+            if (remoteData && remoteData.sender && remoteData.sender !== appState.currentMember && remoteData.ts && remoteData.ts !== lastRemoteTs) {
+              lastRemoteTs = remoteData.ts;
+              handleIncomingRealtimeEnvelope(remoteData);
+            }
           }
         } catch (_) {}
       };
 
       pollTick();
-      // وتيرة عالية جدًا لتقليل التأخير واللاق بين اللاعبين
+      // وتيرة عالية جدًا لتقليل التأخير واللاق بين اللاعبين وإظهار الداخلين فورًا
       firebasePollTimer = setInterval(pollTick, 25);
     }
 
