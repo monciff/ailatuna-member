@@ -802,6 +802,81 @@
     let activeIncomingInvite = null;
     const handledInviteIds = new Set();
 
+    function getPrivateThreadId(userA, userB) {
+      const pair = [String(userA || '').trim(), String(userB || '').trim()].sort();
+      return `dm_${encodeURIComponent(pair[0])}__${encodeURIComponent(pair[1])}`;
+    }
+
+    function resolveLocalChannelIdForPeer(peerName) {
+      if (!peerName || peerName === appState.currentMember) return 'general';
+      const peerObj = FAMILY_MEMBERS.find(m => m.name === peerName);
+      if (peerObj) {
+        if (!appState.messagesByChannel[peerObj.id]) {
+          appState.messagesByChannel[peerObj.id] = [];
+        }
+        return peerObj.id;
+      }
+      const fallbackId = 'dm_peer_' + encodeURIComponent(peerName);
+      if (!appState.messagesByChannel[fallbackId]) {
+        appState.messagesByChannel[fallbackId] = [];
+      }
+      return fallbackId;
+    }
+
+    function pushPrivateMessageToFirebase(dmEnvelope) {
+      try {
+        const cleanBase = (appState.firebaseUrl || '').trim().replace(/\/+$/, '');
+        if (!cleanBase) return;
+        const sharedKey = getSharedFirebaseChannelKey(cleanBase);
+        const isRtdb = cleanBase.includes('firebaseio.com') || cleanBase.includes('firebasedatabase.app');
+        if (!isRtdb) return;
+
+        const threadId = getPrivateThreadId(dmEnvelope.sender, dmEnvelope.recipient);
+        const msgUrl = `${cleanBase}/monci_shared/${sharedKey}/dms/${encodeURIComponent(threadId)}/${encodeURIComponent(dmEnvelope.id)}.json`;
+        fetch(msgUrl, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(dmEnvelope),
+          keepalive: true
+        }).catch(() => {});
+      } catch (_) {}
+    }
+
+    function applyIncomingPrivateMessage(dm) {
+      if (!dm || !dm.id || !dm.sender || !dm.recipient) return;
+      const me = appState.currentMember;
+      if (!me) return;
+      if (dm.sender !== me && dm.recipient !== me) return;
+
+      const peerName = dm.sender === me ? dm.recipient : dm.sender;
+      const peerObj = FAMILY_MEMBERS.find(m => m.name === peerName);
+      const channelKey = peerObj ? peerObj.id : resolveLocalChannelIdForPeer(peerName);
+
+      if (!appState.messagesByChannel[channelKey]) {
+        appState.messagesByChannel[channelKey] = [];
+      }
+
+      const alreadyStored = appState.messagesByChannel[channelKey].some(item => item.id === dm.id);
+      if (alreadyStored) return;
+
+      appState.messagesByChannel[channelKey].push({
+        id: dm.id,
+        sender: dm.sender,
+        recipient: dm.recipient,
+        text: dm.text || '',
+        time: dm.time || '',
+        ts: dm.ts || Date.now()
+      });
+
+      appState.messagesByChannel[channelKey].sort((a, b) => (a.ts || 0) - (b.ts || 0));
+      renderChatChannels();
+      renderActiveChatMessages();
+
+      if (dm.sender !== me && appState.activeChatChannel !== channelKey) {
+        showToast(`رسالة خاصة جديدة من ${dm.sender}`);
+      }
+    }
+
     function pushInviteRecordToFirebase(inviteObj) {
       try {
         const cleanBase = (appState.firebaseUrl || '').trim().replace(/\/+$/, '');
@@ -820,6 +895,24 @@
       } catch (_) {}
     }
 
+    function enterSharedPoolTableAfterAccept(inv) {
+      if (!inv) return;
+      const me = appState.currentMember || 'أنت';
+      const peerName = inv.from === me ? (inv.responder || inv.to || 'المنافس') : (inv.from || 'المنافس');
+
+      poolRuntime.matchType = inv.matchType || '1v1';
+      poolRuntime.matchParticipantsLabel = inv.matchParticipantsLabel || `${me} ضد ${peerName}`;
+      if (inv.room) {
+        appState.firebaseRoom = inv.room;
+        persistSessionAndFirebaseLink();
+      }
+
+      resetPoolBallsAndState(true);
+      openGameById('pool');
+      showPoolTableView();
+      setPoolRuleAlert(`تم قبول الدعوة — أنت الآن على الطاولة مع ${peerName}.`, 'info');
+    }
+
     function openIncomingInviteModal(inviteObj) {
       if (!inviteObj || !inviteObj.id || handledInviteIds.has(inviteObj.id)) return;
       activeIncomingInvite = inviteObj;
@@ -827,7 +920,7 @@
       const desc = document.getElementById('incomingInviteDescription');
       if (desc) {
         const modeText = inviteObj.matchType === '2v2' ? 'النمط الثنائي (2v2)' : 'النمط الفردي (1v1)';
-        desc.textContent = `أرسل لك ${inviteObj.from} دعوة للعب البلياردو (${modeText}) على الطاولة.`;
+        desc.textContent = `أرسل لك ${inviteObj.from} دعوة للعب البلياردو (${modeText}) — اقبل للدخول مباشرة إلى الطاولة.`;
       }
       modal?.classList.remove('hidden');
       modal?.classList.add('flex');
@@ -851,23 +944,15 @@
         ...inv,
         status: accepted ? 'accepted' : 'rejected',
         responder: responderName,
-        respondedAt: Date.now()
+        respondedAt: Date.now(),
+        ts: Date.now()
       };
 
       pushInviteRecordToFirebase(updatedInvite);
       broadcastZeroLagEvent('pool_invite_response', updatedInvite);
 
       if (accepted) {
-        poolRuntime.matchType = inv.matchType || '1v1';
-        poolRuntime.matchParticipantsLabel = inv.matchParticipantsLabel || `${inv.from} ضد ${responderName}`;
-        if (inv.room) {
-          appState.firebaseRoom = inv.room;
-          persistSessionAndFirebaseLink();
-        }
-        resetPoolBallsAndState(true);
-        openGameById('pool');
-        showPoolTableView();
-        setPoolRuleAlert(`تم قبول دعوة ${inv.from} — بدأت المباراة على الطاولة الآن.`, 'info');
+        enterSharedPoolTableAfterAccept(updatedInvite);
       } else {
         showToast(`لقد رفضت دعوة اللعب من ${inv.from}`);
       }
@@ -875,17 +960,19 @@
 
     function processInviteRecordUpdate(inv) {
       if (!inv || !inv.id) return;
+      const me = appState.currentMember;
+      if (!me) return;
 
-      // إذا كانت الدعوة موجهة إليّ ولم أرد عليها بعد
-      if (inv.to === appState.currentMember && inv.from !== appState.currentMember && inv.status === 'pending') {
+      // إظهار الدعوة مباشرة في وجه المدعو فور وصولها
+      if (inv.to === me && inv.from !== me && inv.status === 'pending') {
         if (!handledInviteIds.has(inv.id) && (!activeIncomingInvite || activeIncomingInvite.id !== inv.id)) {
           openIncomingInviteModal(inv);
         }
         return;
       }
 
-      // إذا كنت أنا مرسل الدعوة وجاء رد المنافس بالقبول أو الرفض
-      if (inv.from === appState.currentMember && (inv.status === 'accepted' || inv.status === 'rejected')) {
+      // إذا كنت أنا المرسل وتم قبول الدعوة أو رفضها
+      if (inv.from === me && (inv.status === 'accepted' || inv.status === 'rejected')) {
         const stateKey = `${inv.id}_${inv.status}`;
         if (handledInviteIds.has(stateKey)) return;
         handledInviteIds.add(stateKey);
@@ -898,19 +985,14 @@
         if (inv.status === 'accepted') {
           if (banner && inv.matchType !== '2v2') {
             banner.className = 'rounded-2xl p-3.5 text-xs sm:text-sm font-extrabold border bg-emerald-500/15 border-emerald-500/40 text-emerald-200';
-            banner.textContent = `قبل ${responderName} الدعوة! جاري الانتقال إلى الطاولة...`;
+            banner.textContent = `قبل ${responderName} الدعوة! جاري نقلك إلى الطاولة...`;
           }
           if (banner2v2 && inv.matchType === '2v2') {
             banner2v2.className = 'rounded-2xl p-3.5 text-xs sm:text-sm font-extrabold border bg-emerald-500/15 border-emerald-500/40 text-emerald-200';
-            banner2v2.textContent = `قبل ${responderName} الدعوة! جاري الانتقال إلى الطاولة...`;
+            banner2v2.textContent = `قبل ${responderName} الدعوة! جاري نقلك إلى الطاولة...`;
           }
 
-          poolRuntime.matchType = inv.matchType || '1v1';
-          poolRuntime.matchParticipantsLabel = inv.matchParticipantsLabel || `${appState.currentMember} ضد ${responderName}`;
-          resetPoolBallsAndState(true);
-          openGameById('pool');
-          showPoolTableView();
-          setPoolRuleAlert(`قبل ${responderName} الدعوة — بدأت المباراة على الطاولة الآن.`, 'info');
+          enterSharedPoolTableAfterAccept(inv);
         } else {
           if (banner && inv.matchType !== '2v2') {
             banner.className = 'rounded-2xl p-3.5 text-xs sm:text-sm font-extrabold border bg-rose-500/15 border-rose-500/40 text-rose-200';
@@ -939,6 +1021,9 @@
         : null;
       const invitesUrl = isRtdb
         ? `${cleanBase}/monci_shared/${sharedKey}/invites.json`
+        : null;
+      const dmsUrl = isRtdb
+        ? `${cleanBase}/monci_shared/${sharedKey}/dms.json`
         : null;
 
       // بث وجود المستخدم الحالي فورًا عند الاتصال بنفس الرابط
@@ -1001,6 +1086,23 @@
           } catch (_) {}
         }
 
+        if (dmsUrl) {
+          try {
+            const dmRes = await fetch(dmsUrl, { cache: 'no-store' });
+            if (dmRes.ok) {
+              const dmsObj = await dmRes.json();
+              if (dmsObj && typeof dmsObj === 'object') {
+                Object.values(dmsObj).forEach(threadMap => {
+                  if (!threadMap || typeof threadMap !== 'object') return;
+                  Object.values(threadMap).forEach(dmItem => {
+                    applyIncomingPrivateMessage(dmItem);
+                  });
+                });
+              }
+            }
+          } catch (_) {}
+        }
+
         if (rtdbUrl) {
           try {
             const res = await fetch(rtdbUrl, { cache: 'no-store' });
@@ -1041,6 +1143,8 @@
 
       if (msg.type === 'pool_invite_sent' || msg.type === 'pool_invite_response') {
         processInviteRecordUpdate(msg.payload);
+      } else if (msg.type === 'private_dm') {
+        applyIncomingPrivateMessage(msg.payload);
       } else if (msg.type === 'pool_aim_sync') {
         if (msg.payload && typeof msg.payload.cueAngle === 'number') {
           poolRuntime.cueAngle = msg.payload.cueAngle;
@@ -1063,12 +1167,17 @@
         const p = msg.payload || {};
         const ch = p.channel || 'general';
         if (!appState.messagesByChannel[ch]) appState.messagesByChannel[ch] = [];
-        appState.messagesByChannel[ch].push({
-          sender: msg.sender,
-          text: p.text || '',
-          time: p.time || ''
-        });
-        renderActiveChatMessages();
+        const existsMsg = p.id && appState.messagesByChannel[ch].some(m => m.id === p.id);
+        if (!existsMsg) {
+          appState.messagesByChannel[ch].push({
+            id: p.id || ('msg_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6)),
+            sender: msg.sender,
+            text: p.text || '',
+            time: p.time || '',
+            ts: p.ts || Date.now()
+          });
+          renderActiveChatMessages();
+        }
       } else if (msg.type === 'voice_pulse') {
         const st = document.getElementById('voiceActivityStatus');
         if (st && appState.voiceEnabled) {
@@ -1542,13 +1651,39 @@
       if (!text) return;
       const ch = targetChannel || appState.activeChatChannel || 'general';
       if (!appState.messagesByChannel[ch]) appState.messagesByChannel[ch] = [];
-      const nowTime = new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
-      appState.messagesByChannel[ch].push({
-        sender: appState.currentMember || 'عضو',
+
+      const nowTs = Date.now();
+      const nowTime = new Date(nowTs).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
+      const senderName = appState.currentMember || 'عضو';
+      const msgId = 'msg_' + nowTs + '_' + Math.random().toString(36).slice(2, 6);
+
+      const peerMember = ch !== 'general' ? FAMILY_MEMBERS.find(m => m.id === ch) : null;
+      const recipientName = peerMember ? peerMember.name : '';
+
+      const messageRecord = {
+        id: msgId,
+        sender: senderName,
+        recipient: recipientName,
         text,
-        time: nowTime
-      });
-      broadcastZeroLagEvent('chat_message', { channel: ch, text, time: nowTime });
+        time: nowTime,
+        ts: nowTs
+      };
+
+      appState.messagesByChannel[ch].push(messageRecord);
+
+      if (recipientName) {
+        pushPrivateMessageToFirebase(messageRecord);
+        broadcastZeroLagEvent('private_dm', messageRecord);
+      } else {
+        broadcastZeroLagEvent('chat_message', {
+          id: msgId,
+          channel: 'general',
+          text,
+          time: nowTime,
+          ts: nowTs
+        });
+      }
+
       renderActiveChatMessages();
     }
 
