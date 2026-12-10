@@ -93,6 +93,27 @@
   <!-- تنبيه عائلي عائم -->
   <div id="toastBanner" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 hidden px-5 py-3 rounded-2xl bg-slate-900/95 border border-amber-400/40 text-amber-200 text-xs sm:text-sm font-extrabold shadow-2xl transition-all"></div>
 
+  <!-- نافذة دعوة اللعب الواردة للمنافس الحقيقي -->
+  <div id="incomingGameInviteModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+    <div class="w-full max-w-md rounded-3xl bg-slate-900 border-2 border-amber-400/50 p-6 space-y-5 shadow-2xl text-center">
+      <div class="w-14 h-14 mx-auto rounded-2xl bg-amber-400/20 border border-amber-400/40 flex items-center justify-center text-3xl">
+        🎱
+      </div>
+      <div class="space-y-1.5">
+        <h3 class="text-lg font-black text-white">دعوة لعب بلياردو واردة!</h3>
+        <p id="incomingInviteDescription" class="text-xs sm:text-sm font-bold text-amber-200"></p>
+      </div>
+      <div class="flex items-center justify-center gap-3 pt-1">
+        <button type="button" onclick="respondToIncomingInvite(true)" class="flex-1 py-3 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs sm:text-sm transition">
+          ✓ قبول والدخول للطاولة
+        </button>
+        <button type="button" onclick="respondToIncomingInvite(false)" class="flex-1 py-3 rounded-2xl bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 border border-rose-500/40 font-black text-xs sm:text-sm transition">
+          ✕ رفض اللعب
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- بوابة الدخول السرية (الرمز السري الدائم: 0670065406) -->
   <div id="familyGateScreen" class="fixed inset-0 z-40 flex items-center justify-center p-4 bg-gradient-to-br from-[#060a14] via-[#0b1224] to-[#060a14]">
     <div class="w-full max-w-md rounded-3xl bg-slate-900/90 border border-white/10 p-6 sm:p-8 shadow-2xl space-y-6">
@@ -778,6 +799,131 @@
     // استماع فوري لتحديثات Firebase Realtime Database عند وجود رابط
     let firebasePollTimer = null;
     let lastRemoteTs = 0;
+    let activeIncomingInvite = null;
+    const handledInviteIds = new Set();
+
+    function pushInviteRecordToFirebase(inviteObj) {
+      try {
+        const cleanBase = (appState.firebaseUrl || '').trim().replace(/\/+$/, '');
+        if (!cleanBase) return;
+        const sharedKey = getSharedFirebaseChannelKey(cleanBase);
+        const isRtdb = cleanBase.includes('firebaseio.com') || cleanBase.includes('firebasedatabase.app');
+        if (!isRtdb) return;
+
+        const inviteUrl = `${cleanBase}/monci_shared/${sharedKey}/invites/${encodeURIComponent(inviteObj.id)}.json`;
+        fetch(inviteUrl, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(inviteObj),
+          keepalive: true
+        }).catch(() => {});
+      } catch (_) {}
+    }
+
+    function openIncomingInviteModal(inviteObj) {
+      if (!inviteObj || !inviteObj.id || handledInviteIds.has(inviteObj.id)) return;
+      activeIncomingInvite = inviteObj;
+      const modal = document.getElementById('incomingGameInviteModal');
+      const desc = document.getElementById('incomingInviteDescription');
+      if (desc) {
+        const modeText = inviteObj.matchType === '2v2' ? 'النمط الثنائي (2v2)' : 'النمط الفردي (1v1)';
+        desc.textContent = `أرسل لك ${inviteObj.from} دعوة للعب البلياردو (${modeText}) على الطاولة.`;
+      }
+      modal?.classList.remove('hidden');
+      modal?.classList.add('flex');
+    }
+
+    function closeIncomingInviteModal() {
+      const modal = document.getElementById('incomingGameInviteModal');
+      modal?.classList.add('hidden');
+      modal?.classList.remove('flex');
+    }
+
+    function respondToIncomingInvite(accepted) {
+      const inv = activeIncomingInvite;
+      closeIncomingInviteModal();
+      activeIncomingInvite = null;
+      if (!inv) return;
+      handledInviteIds.add(inv.id);
+
+      const responderName = appState.currentMember || 'المنافس';
+      const updatedInvite = {
+        ...inv,
+        status: accepted ? 'accepted' : 'rejected',
+        responder: responderName,
+        respondedAt: Date.now()
+      };
+
+      pushInviteRecordToFirebase(updatedInvite);
+      broadcastZeroLagEvent('pool_invite_response', updatedInvite);
+
+      if (accepted) {
+        poolRuntime.matchType = inv.matchType || '1v1';
+        poolRuntime.matchParticipantsLabel = inv.matchParticipantsLabel || `${inv.from} ضد ${responderName}`;
+        if (inv.room) {
+          appState.firebaseRoom = inv.room;
+          persistSessionAndFirebaseLink();
+        }
+        resetPoolBallsAndState(true);
+        openGameById('pool');
+        showPoolTableView();
+        setPoolRuleAlert(`تم قبول دعوة ${inv.from} — بدأت المباراة على الطاولة الآن.`, 'info');
+      } else {
+        showToast(`لقد رفضت دعوة اللعب من ${inv.from}`);
+      }
+    }
+
+    function processInviteRecordUpdate(inv) {
+      if (!inv || !inv.id) return;
+
+      // إذا كانت الدعوة موجهة إليّ ولم أرد عليها بعد
+      if (inv.to === appState.currentMember && inv.from !== appState.currentMember && inv.status === 'pending') {
+        if (!handledInviteIds.has(inv.id) && (!activeIncomingInvite || activeIncomingInvite.id !== inv.id)) {
+          openIncomingInviteModal(inv);
+        }
+        return;
+      }
+
+      // إذا كنت أنا مرسل الدعوة وجاء رد المنافس بالقبول أو الرفض
+      if (inv.from === appState.currentMember && (inv.status === 'accepted' || inv.status === 'rejected')) {
+        const stateKey = `${inv.id}_${inv.status}`;
+        if (handledInviteIds.has(stateKey)) return;
+        handledInviteIds.add(stateKey);
+
+        clearTimeout(sendSolo1v1Invite._timer);
+        const banner = document.getElementById('solo1v1InvitationBanner');
+        const banner2v2 = document.getElementById('team2v2InvitationBanner');
+        const responderName = inv.responder || inv.to || 'المنافس';
+
+        if (inv.status === 'accepted') {
+          if (banner && inv.matchType !== '2v2') {
+            banner.className = 'rounded-2xl p-3.5 text-xs sm:text-sm font-extrabold border bg-emerald-500/15 border-emerald-500/40 text-emerald-200';
+            banner.textContent = `قبل ${responderName} الدعوة! جاري الانتقال إلى الطاولة...`;
+          }
+          if (banner2v2 && inv.matchType === '2v2') {
+            banner2v2.className = 'rounded-2xl p-3.5 text-xs sm:text-sm font-extrabold border bg-emerald-500/15 border-emerald-500/40 text-emerald-200';
+            banner2v2.textContent = `قبل ${responderName} الدعوة! جاري الانتقال إلى الطاولة...`;
+          }
+
+          poolRuntime.matchType = inv.matchType || '1v1';
+          poolRuntime.matchParticipantsLabel = inv.matchParticipantsLabel || `${appState.currentMember} ضد ${responderName}`;
+          resetPoolBallsAndState(true);
+          openGameById('pool');
+          showPoolTableView();
+          setPoolRuleAlert(`قبل ${responderName} الدعوة — بدأت المباراة على الطاولة الآن.`, 'info');
+        } else {
+          if (banner && inv.matchType !== '2v2') {
+            banner.className = 'rounded-2xl p-3.5 text-xs sm:text-sm font-extrabold border bg-rose-500/15 border-rose-500/40 text-rose-200';
+            banner.textContent = `المنافس ${responderName} يرفض اللعب.`;
+          }
+          if (banner2v2 && inv.matchType === '2v2') {
+            banner2v2.className = 'rounded-2xl p-3.5 text-xs sm:text-sm font-extrabold border bg-rose-500/15 border-rose-500/40 text-rose-200';
+            banner2v2.textContent = `المنافس ${responderName} يرفض اللعب.`;
+          }
+          showToast(`المنافس ${responderName} يرفض اللعب.`);
+        }
+      }
+    }
 
     function startFirebaseRealtimePolling() {
       stopFirebaseRealtimePolling();
@@ -790,6 +936,9 @@
         : null;
       const membersUrl = isRtdb
         ? `${cleanBase}/monci_shared/${sharedKey}/members.json`
+        : null;
+      const invitesUrl = isRtdb
+        ? `${cleanBase}/monci_shared/${sharedKey}/invites.json`
         : null;
 
       // بث وجود المستخدم الحالي فورًا عند الاتصال بنفس الرابط
@@ -839,6 +988,19 @@
           } catch (_) {}
         }
 
+        if (invitesUrl) {
+          try {
+            const invRes = await fetch(invitesUrl, { cache: 'no-store' });
+            if (invRes.ok) {
+              const invitesObj = await invRes.json();
+              if (invitesObj && typeof invitesObj === 'object') {
+                const list = Object.values(invitesObj).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+                list.forEach(inv => processInviteRecordUpdate(inv));
+              }
+            }
+          } catch (_) {}
+        }
+
         if (rtdbUrl) {
           try {
             const res = await fetch(rtdbUrl, { cache: 'no-store' });
@@ -877,39 +1039,41 @@
         }
       }
 
-      if (msg.type === 'pool_aim_sync') {
-        if (typeof msg.payload.cueAngle === 'number') poolRuntime.cueAngle = msg.payload.cueAngle;
-        if (typeof msg.payload.shotPower === 'number') poolRuntime.shotPower = msg.payload.shotPower;
-        if (typeof msg.payload.wheelDrumOffset === 'number') poolRuntime.wheelDrumOffset = msg.payload.wheelDrumOffset;
-        syncWheelReadoutUI();
-        syncPowerBarUI();
-        if (poolRuntime.inTable) drawPoolScene();
-      } else if (msg.type === 'pool_shot_fire') {
-        if (typeof msg.payload.cueAngle === 'number') poolRuntime.cueAngle = msg.payload.cueAngle;
-        if (typeof msg.payload.shotPower === 'number') poolRuntime.shotPower = msg.payload.shotPower;
-        syncWheelReadoutUI();
-        syncPowerBarUI();
-        executeCueShot(msg.payload.shotPower, true);
-      } else if (msg.type === 'pool_table_reset') {
-        resetPoolBallsAndState(true);
+      if (msg.type === 'pool_invite_sent' || msg.type === 'pool_invite_response') {
+        processInviteRecordUpdate(msg.payload);
+      } else if (msg.type === 'pool_aim_sync') {
+        if (msg.payload && typeof msg.payload.cueAngle === 'number') {
+          poolRuntime.cueAngle = msg.payload.cueAngle;
+          updateAngleReadoutUI();
+        }
+        if (msg.payload && typeof msg.payload.shotPower === 'number') {
+          poolRuntime.shotPower = msg.payload.shotPower;
+          updatePowerBarUI();
+        }
+        if (!poolRuntime.isAnimating) {
+          drawPoolTable();
+        }
+      } else if (msg.type === 'pool_shot_sync') {
+        if (msg.payload) {
+          if (typeof msg.payload.cueAngle === 'number') poolRuntime.cueAngle = msg.payload.cueAngle;
+          const pwr = typeof msg.payload.shotPower === 'number' && msg.payload.shotPower > 0 ? msg.payload.shotPower : 55;
+          launchCueBallWithPower(pwr, true);
+        }
       } else if (msg.type === 'chat_message') {
-        const ch = msg.payload.channel || 'general';
+        const p = msg.payload || {};
+        const ch = p.channel || 'general';
         if (!appState.messagesByChannel[ch]) appState.messagesByChannel[ch] = [];
         appState.messagesByChannel[ch].push({
           sender: msg.sender,
-          text: msg.payload.text,
-          time: msg.payload.time
+          text: p.text || '',
+          time: p.time || ''
         });
         renderActiveChatMessages();
       } else if (msg.type === 'voice_pulse') {
-        const dot = document.getElementById('voiceActivityDot');
         const st = document.getElementById('voiceActivityStatus');
-        if (dot) dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400 live-sync-pulse';
-        if (st) st.textContent = `🎙️ ${msg.sender} يتحدث الآن...`;
-        clearTimeout(handleIncomingRealtimeEnvelope._voiceTimer);
-        handleIncomingRealtimeEnvelope._voiceTimer = setTimeout(() => {
-          updateVoiceStatusUI();
-        }, 450);
+        if (st && appState.voiceEnabled) {
+          st.textContent = `🎙️ ${msg.sender} يتحدث الآن في الدردشة الصوتية...`;
+        }
       }
     }
 
@@ -919,33 +1083,61 @@
       };
     }
 
-    // نافذة تعديل الملف الشخصي عند الضغط على صورة الملف
-    const AVATAR_EMOJIS = ['🧑', '👩', '👨', '🧔', '😎', '👑', '🎯', '🎱', '⚡', '🔥', '🌟', '🦁'];
+    const AVATAR_EMOJIS = ['🧑', '👩', '👨', '🧔', '🧕', '👦', '👧', '😎', '🤩', '🦁', '🐯', '⚡'];
 
     function openProfileEditorModal() {
       const modal = document.getElementById('profileEditorModal');
-      const nameInput = document.getElementById('profileNameInput');
-      const bioInput = document.getElementById('profileBioInput');
-      const urlInput = document.getElementById('profileAvatarUrlInput');
+      const nameInp = document.getElementById('profileNameInput');
+      const bioInp = document.getElementById('profileBioInput');
+      const urlInp = document.getElementById('profileAvatarUrlInput');
       const choicesEl = document.getElementById('avatarEmojiChoices');
 
-      if (nameInput) nameInput.value = appState.currentMember || '';
-      if (bioInput) bioInput.value = appState.currentBio || '';
-      if (urlInput) urlInput.value = appState.currentAvatarUrl || '';
+      if (nameInp) nameInp.value = appState.currentMember || '';
+      if (bioInp) bioInp.value = appState.currentBio || '';
+      if (urlInp) urlInp.value = appState.currentAvatarUrl || '';
 
       if (choicesEl) {
-        choicesEl.innerHTML = AVATAR_EMOJIS.map(em => `
-          <button type="button" onclick="pickAvatarEmoji('${em}')" class="h-10 rounded-xl bg-slate-950 hover:bg-slate-800 border ${
-            appState.currentAvatar === em && !appState.currentAvatarUrl ? 'border-amber-400 bg-amber-400/15' : 'border-white/10'
-          } flex items-center justify-center text-xl transition">
-            ${em}
-          </button>
-        `).join('');
+        choicesEl.innerHTML = AVATAR_EMOJIS.map(em => {
+          const active = !appState.currentAvatarUrl && appState.currentAvatar === em;
+          return `
+            <button type="button" onclick="selectAvatarEmojiChoice('${em}')" class="h-10 rounded-xl border text-xl flex items-center justify-center transition ${
+              active ? 'bg-amber-400/25 border-amber-400 scale-105' : 'bg-slate-950 border-white/10 hover:bg-slate-800'
+            }">
+              ${em}
+            </button>
+          `;
+        }).join('');
       }
 
       refreshProfileModalPreview();
       modal?.classList.remove('hidden');
       modal?.classList.add('flex');
+    }
+
+    function selectAvatarEmojiChoice(emoji) {
+      appState.currentAvatar = emoji;
+      const urlInp = document.getElementById('profileAvatarUrlInput');
+      if (urlInp) urlInp.value = '';
+      openProfileEditorModal();
+    }
+
+    function refreshProfileModalPreview() {
+      const preview = document.getElementById('profilePreviewAvatar');
+      const urlInp = document.getElementById('profileAvatarUrlInput');
+      const urlVal = (urlInp?.value || '').trim();
+      if (!preview) return;
+
+      if (urlVal) {
+        preview.innerHTML = `<img src="${escapeHTML(urlVal)}" alt="صورة الملف" class="w-full h-full object-cover" />`;
+        const img = preview.querySelector('img');
+        if (img) {
+          img.addEventListener('error', () => {
+            preview.textContent = appState.currentAvatar || '🧑';
+          });
+        }
+      } else {
+        preview.textContent = appState.currentAvatar || '🧑';
+      }
     }
 
     function closeProfileEditorModal() {
@@ -954,61 +1146,41 @@
       modal?.classList.remove('flex');
     }
 
-    function pickAvatarEmoji(emoji) {
-      appState.currentAvatar = emoji;
-      const urlInput = document.getElementById('profileAvatarUrlInput');
-      if (urlInput) urlInput.value = '';
-      appState.currentAvatarUrl = '';
-      refreshProfileModalPreview();
-      openProfileEditorModal();
-    }
-
-    function refreshProfileModalPreview() {
-      const previewEl = document.getElementById('profilePreviewAvatar');
-      const urlInput = document.getElementById('profileAvatarUrlInput');
-      const imgUrl = (urlInput?.value || '').trim();
-      if (!previewEl) return;
-      if (imgUrl) {
-        const fallbackEmoji = appState.currentAvatar || '🧑';
-        previewEl.innerHTML = `<img src="${escapeHTML(imgUrl)}" alt="avatar" class="w-full h-full object-cover" />`;
-        const imgEl = previewEl.querySelector('img');
-        if (imgEl) {
-          imgEl.addEventListener('error', () => {
-            if (previewEl && !previewEl.querySelector('img')) return;
-            previewEl.textContent = fallbackEmoji;
-          }, { once: true });
-        }
-      } else {
-        previewEl.textContent = appState.currentAvatar || '🧑';
-      }
-    }
-
     function saveProfileEdits() {
-      const nameInput = document.getElementById('profileNameInput');
-      const bioInput = document.getElementById('profileBioInput');
-      const urlInput = document.getElementById('profileAvatarUrlInput');
+      const nameInp = document.getElementById('profileNameInput');
+      const bioInp = document.getElementById('profileBioInput');
+      const urlInp = document.getElementById('profileAvatarUrlInput');
 
-      const newName = (nameInput?.value || '').trim() || appState.currentMember || 'عضو';
-      const newBio = (bioInput?.value || '').trim() || 'متصل في Monciiiiiiiiiiiiiif';
-      const newUrl = (urlInput?.value || '').trim();
+      const newName = (nameInp?.value || '').trim();
+      const newBio = (bioInp?.value || '').trim();
+      const newUrl = (urlInp?.value || '').trim();
 
-      const oldName = appState.currentMember;
-      appState.currentMember = newName;
-      appState.currentBio = newBio;
-      appState.currentAvatarUrl = newUrl;
-
-      const memberRec = FAMILY_MEMBERS.find(m => m.name === oldName);
-      if (memberRec) {
-        memberRec.name = newName;
-        memberRec.avatar = newUrl ? '🖼️' : appState.currentAvatar;
-        memberRec.avatarUrl = newUrl;
-        memberRec.role = newBio;
+      if (newName) {
+        const oldName = appState.currentMember;
+        appState.currentMember = newName;
+        const memberObj = FAMILY_MEMBERS.find(m => m.name === oldName);
+        if (memberObj) {
+          memberObj.name = newName;
+          memberObj.avatar = appState.currentAvatar || '🧑';
+          memberObj.avatarUrl = newUrl;
+        } else {
+          registerRealMember(newName);
+        }
       }
 
-      updateHeaderAvatarUI();
-      syncAllUI();
-      closeProfileEditorModal();
+      appState.currentAvatarUrl = newUrl;
+      if (newBio) appState.currentBio = newBio;
+
       persistSessionAndFirebaseLink();
+      updateHeaderAvatarUI();
+      renderChatChannels();
+      renderFamilyMembersGrid();
+      const badge = document.getElementById('activeUserBadge');
+      if (badge && appState.currentMember) {
+        badge.textContent = `${appState.currentMember} • متصل`;
+      }
+      broadcastZeroLagEvent('member_online', { name: appState.currentMember });
+      closeProfileEditorModal();
       showToast('تم حفظ تعديلات الملف الشخصي');
     }
 
@@ -1016,14 +1188,12 @@
       const avatarDisp = document.getElementById('headerAvatarDisplay');
       if (!avatarDisp) return;
       if (appState.currentAvatarUrl) {
-        const fallbackEmoji = appState.currentAvatar || '🧑';
-        avatarDisp.innerHTML = `<img src="${escapeHTML(appState.currentAvatarUrl)}" alt="profile" class="w-full h-full object-cover rounded-2xl" />`;
-        const imgEl = avatarDisp.querySelector('img');
-        if (imgEl) {
-          imgEl.addEventListener('error', () => {
-            if (!avatarDisp) return;
-            avatarDisp.textContent = fallbackEmoji;
-          }, { once: true });
+        avatarDisp.innerHTML = `<img src="${escapeHTML(appState.currentAvatarUrl)}" alt="الملف الشخصي" class="w-full h-full object-cover" />`;
+        const img = avatarDisp.querySelector('img');
+        if (img) {
+          img.addEventListener('error', () => {
+            avatarDisp.textContent = appState.currentAvatar || '🧑';
+          });
         }
       } else {
         avatarDisp.textContent = appState.currentAvatar || '🧑';
@@ -1621,39 +1791,44 @@
       poolRuntime.aiDifficulty = difficulty;
       const diffLabel = difficulty === 'easy' ? 'سهل' : difficulty === 'hard' ? 'صعب' : 'متوسط';
       poolRuntime.matchParticipantsLabel = `أنت ضد الذكاء الاصطناعي (${diffLabel})`;
-      resetPoolBallsAndState();
+      resetPoolBallsAndState(false);
+      openGameById('pool');
       showPoolTableView();
-      setPoolRuleAlert(`بدأ اللعب ضد الذكاء الاصطناعي (${diffLabel}) — صوّب من اليمين وأفلت شريط القوة للتسديد.`, 'info');
+      setPoolRuleAlert(`بدأت المباراة ضد الذكاء الاصطناعي (${diffLabel}) — صوّب واسحب شريط القوة للتسديد.`, 'info');
     }
 
-    // 2. النمط الفردي 1v1: إرسال دعوة للمنافس — إذا قبل ينتقلان للطاولة وإذا رفض يظهر أنه رفض اللعب
+    // 2. النمط الفردي 1v1: إرسال دعوة للمنافس الحقيقي وانتظار رده (قبول أو رفض)
     function sendSolo1v1Invite(memberId) {
       const rival = FAMILY_MEMBERS.find(m => m.id === memberId);
       const banner = document.getElementById('solo1v1InvitationBanner');
       if (!rival || !banner) return;
 
+      const inviteObj = {
+        id: 'inv_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+        from: appState.currentMember || 'أنت',
+        to: rival.name,
+        matchType: '1v1',
+        matchParticipantsLabel: `${appState.currentMember || 'أنت'} ضد ${rival.name} (1v1)`,
+        room: appState.firebaseRoom || 'monci-pool-room-1',
+        status: 'pending',
+        createdAt: Date.now()
+      };
+
       banner.classList.remove('hidden', 'bg-emerald-500/15', 'border-emerald-500/40', 'text-emerald-200', 'bg-rose-500/15', 'border-rose-500/40', 'text-rose-200');
       banner.classList.add('bg-sky-500/15', 'border-sky-500/40', 'text-sky-200');
-      banner.textContent = `تم إرسال دعوة النمط الفردي (1v1) إلى ${rival.name}... بانتظار الرد.`;
+      banner.textContent = `تم إرسال دعوة النمط الفردي (1v1) إلى ${rival.name}... بانتظار قبول أو رفض ${rival.name}.`;
+
+      pushInviteRecordToFirebase(inviteObj);
+      broadcastZeroLagEvent('pool_invite_sent', inviteObj);
 
       clearTimeout(sendSolo1v1Invite._timer);
       sendSolo1v1Invite._timer = setTimeout(() => {
-        const accepted = Math.random() >= 0.4;
-        if (accepted) {
-          banner.className = 'rounded-2xl p-3.5 text-xs sm:text-sm font-extrabold border bg-emerald-500/15 border-emerald-500/40 text-emerald-200';
-          banner.textContent = `قبل ${rival.name} الدعوة! جاري الانتقال إلى الطاولة...`;
-          setTimeout(() => {
-            poolRuntime.matchType = '1v1';
-            poolRuntime.matchParticipantsLabel = `${appState.currentMember || 'أنت'} ضد ${rival.name} (1v1)`;
-            resetPoolBallsAndState();
-            showPoolTableView();
-            setPoolRuleAlert(`بدأت مباراة فردية 1v1 بينك وبين ${rival.name} — دورك الآن.`, 'info');
-          }, 700);
-        } else {
-          banner.className = 'rounded-2xl p-3.5 text-xs sm:text-sm font-extrabold border bg-rose-500/15 border-rose-500/40 text-rose-200';
-          banner.textContent = `المنافس ${rival.name} يرفض اللعب.`;
+        const stateAccepted = `${inviteObj.id}_accepted`;
+        const stateRejected = `${inviteObj.id}_rejected`;
+        if (!handledInviteIds.has(stateAccepted) && !handledInviteIds.has(stateRejected)) {
+          banner.textContent = `الدعوة مرسلة إلى ${rival.name} — تأكد أن ${rival.name} متصل بنفس رابط Firebase للرد على الدعوة.`;
         }
-      }, 950);
+      }, 6000);
     }
 
     // 3. النمط الثنائي 2v2: دعوة زميل الفريق ودعوة المنافسين
@@ -1708,86 +1883,94 @@
         return;
       }
 
+      const matchLabel = `فريقك (أنت + ${partner.name}) ضد (${rivals.map(r => r.name).join(' و ')}) — 2v2`;
+      const inviteTargets = [partner, ...rivals];
+
       if (banner) {
-        banner.className = 'rounded-2xl p-3.5 text-xs sm:text-sm font-extrabold border bg-emerald-500/15 border-emerald-500/40 text-emerald-200';
-        banner.textContent = `تم إرسال الدعوات إلى ${partner.name} (فريقك) وإلى ${rivals.map(r => r.name).join(' و ')} (المنافسين). جاري الانتقال إلى الطاولة...`;
+        banner.className = 'rounded-2xl p-3.5 text-xs sm:text-sm font-extrabold border bg-sky-500/15 border-sky-500/40 text-sky-200';
+        banner.textContent = `تم إرسال الدعوات إلى ${partner.name} وإلى ${rivals.map(r => r.name).join(' و ')}... بانتظار قبول الدعوة للانتقال إلى الطاولة.`;
       }
 
-      setTimeout(() => {
-        poolRuntime.matchType = '2v2';
-        poolRuntime.matchParticipantsLabel = `فريقك (أنت + ${partner.name}) ضد (${rivals.map(r => r.name).join(' و ')}) — 2v2`;
-        resetPoolBallsAndState();
-        showPoolTableView();
-        setPoolRuleAlert(`بدأت مباراة ثنائية 2v2: ${poolRuntime.matchParticipantsLabel} — دورك الآن.`, 'info');
-      }, 800);
+      inviteTargets.forEach(targetMember => {
+        const inviteObj = {
+          id: 'inv2v2_' + Date.now() + '_' + targetMember.id + '_' + Math.random().toString(36).slice(2, 5),
+          from: appState.currentMember || 'أنت',
+          to: targetMember.name,
+          matchType: '2v2',
+          matchParticipantsLabel: matchLabel,
+          room: appState.firebaseRoom || 'monci-pool-room-1',
+          status: 'pending',
+          createdAt: Date.now()
+        };
+        pushInviteRecordToFirebase(inviteObj);
+        broadcastZeroLagEvent('pool_invite_sent', inviteObj);
+      });
     }
 
-    // إعداد كرات البلياردو (الكرة البيضاء + كرات 1..15 مع الكرة السوداء 8 في المنتصف)
+    // إنشاء كرات البلياردو وبدء المباراة
+    function getSolidBallColor(num) {
+      const palette = {
+        1: '#facc15',
+        2: '#2563eb',
+        3: '#dc2626',
+        4: '#7e22ce',
+        5: '#ea580c',
+        6: '#16a34a',
+        7: '#be123c'
+      };
+      return palette[num] || '#f8fafc';
+    }
+
     function createInitialRackBalls() {
       const balls = [];
       balls.push({
         id: 0,
         number: 0,
         type: 'cue',
-        color: '#f8fafc',
-        x: POOL_WORLD_W * 0.74,
+        x: POOL_WORLD_W * 0.25,
         y: POOL_WORLD_H * 0.5,
         vx: 0,
         vy: 0,
-        rotX: 0,
-        rotY: 0,
-        rotZ: 0,
-        pocketed: false
+        pocketed: false,
+        color: '#f8fafc',
+        spinAngle: 0,
+        spinAxisX: 0,
+        spinAxisY: 1
       });
 
-      const rackOrder = [
-        1,
-        9, 2,
-        3, 8, 10,
-        11, 4, 12, 5,
-        6, 13, 7, 14, 15
-      ];
-
-      const ballPalette = {
-        1: '#facc15', 2: '#2563eb', 3: '#ef4444', 4: '#7e22ce',
-        5: '#f97316', 6: '#16a34a', 7: '#991b1b', 8: '#0f172a',
-        9: '#eab308', 10: '#3b82f6', 11: '#f43f5e', 12: '#a855f7',
-        13: '#fb923c', 14: '#22c55e', 15: '#dc2626'
-      };
-
-      const startX = POOL_WORLD_W * 0.28;
-      const centerY = POOL_WORLD_H * 0.5;
+      const rackOrder = [1, 2, 3, 4, 8, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15];
+      const startX = POOL_WORLD_W * 0.67;
+      const startY = POOL_WORLD_H * 0.5;
       const dx = BALL_RADIUS * 1.76;
       const dy = BALL_RADIUS * 2.04;
 
       let idx = 0;
       for (let col = 0; col < 5; col++) {
         const countInCol = col + 1;
-        const colYStart = centerY - ((countInCol - 1) * dy) / 2;
+        const colTopY = startY - ((countInCol - 1) * dy) / 2;
         for (let row = 0; row < countInCol; row++) {
-          const num = rackOrder[idx++];
+          const num = rackOrder[idx++] || (idx + 1);
           const type = num === 8 ? 'eight' : (num < 8 ? 'solid' : 'stripe');
-          const initialSpin = ((num * 37) % 100) * 0.04;
           balls.push({
             id: num,
             number: num,
             type,
-            color: ballPalette[num] || '#38bdf8',
-            x: startX - col * dx,
-            y: colYStart + row * dy,
+            x: startX + col * dx,
+            y: colTopY + row * dy,
             vx: 0,
             vy: 0,
-            rotX: initialSpin,
-            rotY: initialSpin * 0.7,
-            rotZ: ((num * 53) % 360) * (Math.PI / 180),
-            pocketed: false
+            pocketed: false,
+            color: num === 8 ? '#0f172a' : getSolidBallColor(num <= 8 ? num : num - 8),
+            spinAngle: Math.random() * Math.PI * 2,
+            spinAxisX: Math.cos(num),
+            spinAxisY: Math.sin(num)
           });
         }
       }
       return balls;
     }
 
-    function resetPoolBallsAndState(fromRemote = false) {
+    function resetPoolBallsAndState(skipBroadcast = false) {
       if (poolRuntime.animFrameId) {
         cancelAnimationFrame(poolRuntime.animFrameId);
         poolRuntime.animFrameId = null;
@@ -1798,496 +1981,473 @@
       poolRuntime.opponentGroup = null;
       poolRuntime.cueAngle = (210 * Math.PI) / 180;
       poolRuntime.shotPower = 0;
+      poolRuntime.draggingPower = false;
+      poolRuntime.draggingWheel = false;
+      poolRuntime.draggingTable = false;
       poolRuntime.isAnimating = false;
       poolRuntime.shotPocketed = [];
       poolRuntime.shotFirstHit = null;
       poolRuntime.shotRailHit = false;
       poolRuntime.gameOver = false;
-      syncPowerBarUI();
-      syncWheelReadoutUI();
+
+      updatePowerBarUI();
+      updateAngleReadoutUI();
       updatePoolTurnUI();
       resizeAndDrawPool();
-      if (!fromRemote) {
-        broadcastZeroLagEvent('pool_table_reset', {});
+
+      if (!skipBroadcast) {
+        broadcastZeroLagEvent('pool_reset_sync', {
+          matchType: poolRuntime.matchType,
+          matchParticipantsLabel: poolRuntime.matchParticipantsLabel
+        });
       }
     }
 
-    function setPoolRuleAlert(msg, tone = 'info') {
+    function setPoolRuleAlert(msg, kind = 'info') {
       const box = document.getElementById('poolRuleAlertBox');
       if (!box) return;
       box.textContent = msg;
-      box.className = 'rounded-2xl px-4 py-3 text-xs sm:text-sm font-extrabold border ' + (
-        tone === 'foul'
+      box.className = `rounded-2xl px-4 py-3 text-xs sm:text-sm font-extrabold border ${
+        kind === 'foul'
           ? 'bg-rose-500/15 border-rose-500/40 text-rose-200'
-          : tone === 'win'
-            ? 'bg-amber-500/15 border-amber-400/50 text-amber-200'
+          : kind === 'win'
+            ? 'bg-amber-400/20 border-amber-400/50 text-amber-100'
             : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-200'
-      );
+      }`;
     }
 
     function updatePoolTurnUI() {
-      const statusEl = document.getElementById('poolTurnStatusText');
-      const dotEl = document.getElementById('poolTurnIndicatorDot');
-      const myGroupEl = document.getElementById('myBallGroupBadge');
-      const rivalGroupEl = document.getElementById('rivalBallGroupBadge');
-
-      if (statusEl) {
-        if (poolRuntime.gameOver) {
-          statusEl.textContent = 'انتهت المباراة';
-        } else {
-          statusEl.textContent = poolRuntime.turn === 'human'
-            ? `دورك (${poolRuntime.matchParticipantsLabel})`
-            : `دور المنافس (${poolRuntime.matchParticipantsLabel})`;
-        }
-      }
-
-      if (dotEl) {
-        dotEl.className = `w-3 h-3 rounded-full ${poolRuntime.turn === 'human' ? 'bg-emerald-400' : 'bg-sky-400'}`;
-      }
+      const turnText = document.getElementById('poolTurnStatusText');
+      const dot = document.getElementById('poolTurnIndicatorDot');
+      const myBadge = document.getElementById('myBallGroupBadge');
+      const rivalBadge = document.getElementById('rivalBallGroupBadge');
+      const aiBtn = document.getElementById('manualOpponentShotBtn');
 
       const groupLabel = (g) => g === 'solid' ? 'المصمتة (1–7)' : g === 'stripe' ? 'المخططة (9–15)' : 'لم تُحدد';
-      if (myGroupEl) myGroupEl.textContent = groupLabel(poolRuntime.humanGroup);
-      if (rivalGroupEl) rivalGroupEl.textContent = groupLabel(poolRuntime.opponentGroup);
+      if (myBadge) myBadge.textContent = groupLabel(poolRuntime.humanGroup);
+      if (rivalBadge) rivalBadge.textContent = groupLabel(poolRuntime.opponentGroup);
+
+      if (turnText) {
+        if (poolRuntime.gameOver) {
+          turnText.textContent = `انتهت المباراة • ${poolRuntime.matchParticipantsLabel}`;
+        } else if (poolRuntime.turn === 'human') {
+          turnText.textContent = `دورك أنت • ${poolRuntime.matchParticipantsLabel}`;
+        } else {
+          turnText.textContent = `دور المنافس • ${poolRuntime.matchParticipantsLabel}`;
+        }
+      }
+
+      if (dot) {
+        dot.className = `w-3 h-3 rounded-full live-sync-pulse ${poolRuntime.turn === 'human' ? 'bg-emerald-400' : 'bg-amber-400'}`;
+      }
+
+      if (aiBtn) {
+        aiBtn.classList.toggle('hidden', poolRuntime.matchType !== 'ai');
+      }
     }
 
-    function syncWheelReadoutUI() {
-      const degEl = document.getElementById('angleReadoutDeg');
-      const drumEl = document.getElementById('rightAngleWheelDrum');
+    function updatePowerBarUI() {
+      const thumb = document.getElementById('powerCueStickThumb');
+      const readout = document.getElementById('powerReadoutPercent');
+      const p = Math.max(0, Math.min(100, Math.round(poolRuntime.shotPower)));
+      if (thumb) {
+        // 0% في الأعلى و 100% في الأسفل
+        const topPct = 4 + (p / 100) * 70;
+        thumb.style.top = `${topPct}%`;
+      }
+      if (readout) {
+        readout.textContent = `${p}%`;
+      }
+    }
+
+    function updateAngleReadoutUI() {
+      const readout = document.getElementById('angleReadoutDeg');
+      if (!readout) return;
       const deg = Math.round(((poolRuntime.cueAngle * 180) / Math.PI + 360) % 360);
-      if (degEl) degEl.textContent = `${deg}°`;
-      if (drumEl) {
-        drumEl.style.transform = `translateY(${poolRuntime.wheelDrumOffset % 18}px)`;
-      }
-    }
-
-    function syncPowerBarUI() {
-      const thumbEl = document.getElementById('powerCueStickThumb');
-      const textEl = document.getElementById('powerReadoutPercent');
-      const p = Math.max(0, Math.min(100, poolRuntime.shotPower));
-      if (thumbEl) {
-        const topPct = 4 + (p / 100) * 68;
-        thumbEl.style.top = `${topPct}%`;
-      }
-      if (textEl) {
-        textEl.textContent = `${Math.round(p)}%`;
-      }
-    }
-
-    // حساب نقاط التصادم والانعكاس لمؤشر التصويب (حلقة مفرغة + خطوط كما في الصورة)
-    function computeAimIndicatorData() {
-      const cueBall = poolRuntime.balls.find(b => b.id === 0);
-      if (!cueBall || cueBall.pocketed) return null;
-
-      const dirX = Math.cos(poolRuntime.cueAngle);
-      const dirY = Math.sin(poolRuntime.cueAngle);
-
-      // أقرب كرة على خط التصويب
-      let hitBall = null;
-      let hitDist = Infinity;
-
-      for (const b of poolRuntime.balls) {
-        if (b.id === 0 || b.pocketed) continue;
-        const toBx = b.x - cueBall.x;
-        const toBy = b.y - cueBall.y;
-        const proj = toBx * dirX + toBy * dirY;
-        if (proj <= 0) continue;
-
-        const perpSq = toBx * toBx + toBy * toBy - proj * proj;
-        const minDist = BALL_RADIUS * 2;
-        if (perpSq < minDist * minDist) {
-          const offset = Math.sqrt(Math.max(0, minDist * minDist - perpSq));
-          const distToContact = proj - offset;
-          if (distToContact > 0 && distToContact < hitDist) {
-            hitDist = distToContact;
-            hitBall = b;
-          }
-        }
-      }
-
-      // مسافة الحافة في حال عدم وجود كرة مباشرة
-      let wallDist = Infinity;
-      const minX = 32 + BALL_RADIUS;
-      const maxX = POOL_WORLD_W - 32 - BALL_RADIUS;
-      const minY = 32 + BALL_RADIUS;
-      const maxY = POOL_WORLD_H - 32 - BALL_RADIUS;
-
-      if (dirX > 0.0001) wallDist = Math.min(wallDist, (maxX - cueBall.x) / dirX);
-      if (dirX < -0.0001) wallDist = Math.min(wallDist, (minX - cueBall.x) / dirX);
-      if (dirY > 0.0001) wallDist = Math.min(wallDist, (maxY - cueBall.y) / dirY);
-      if (dirY < -0.0001) wallDist = Math.min(wallDist, (minY - cueBall.y) / dirY);
-
-      if (hitBall && hitDist <= wallDist) {
-        const contactX = cueBall.x + dirX * hitDist;
-        const contactY = cueBall.y + dirY * hitDist;
-
-        // اتجاه الكرة المستهدفة بعد التصادم
-        let objAngle = Math.atan2(hitBall.y - contactY, hitBall.x - contactX);
-        const objEndX = hitBall.x + Math.cos(objAngle) * 115;
-        const objEndY = hitBall.y + Math.sin(objAngle) * 115;
-
-        // اتجاه انعكاس الكرة البيضاء
-        const nx = (hitBall.x - contactX) / (BALL_RADIUS * 2);
-        const ny = (hitBall.y - contactY) / (BALL_RADIUS * 2);
-        const dot = dirX * nx + dirY * ny;
-        const refX = dirX - 2 * dot * nx;
-        const refY = dirY - 2 * dot * ny;
-        const cueRefEndX = contactX + refX * 85;
-        const cueRefEndY = contactY + refY * 85;
-
-        return {
-          mode: 'ball',
-          startX: cueBall.x,
-          startY: cueBall.y,
-          contactX,
-          contactY,
-          objEndX,
-          objEndY,
-          cueRefEndX,
-          cueRefEndY
-        };
-      } else {
-        const finalDist = Math.max(20, Math.min(wallDist, 420));
-        const contactX = cueBall.x + dirX * finalDist;
-        const contactY = cueBall.y + dirY * finalDist;
-        let refVx = dirX;
-        let refVy = dirY;
-        if (contactX <= minX + 0.5 || contactX >= maxX - 0.5) refVx = -refVx;
-        if (contactY <= minY + 0.5 || contactY >= maxY - 0.5) refVy = -refVy;
-
-        return {
-          mode: 'wall',
-          startX: cueBall.x,
-          startY: cueBall.y,
-          contactX,
-          contactY,
-          cueRefEndX: contactX + refVx * 95,
-          cueRefEndY: contactY + refVy * 95
-        };
-      }
-    }
-
-    function drawAimIndicatorOnCanvas(ctx) {
-      if (poolRuntime.isAnimating || poolRuntime.gameOver || poolRuntime.turn !== 'human') return;
-      const aim = computeAimIndicatorData();
-      if (!aim) return;
-
-      ctx.save();
-      ctx.lineCap = 'round';
-
-      // رسم الخط المستقيم من الكرة البيضاء إلى نقطة التلامس
-      ctx.strokeStyle = 'rgba(15, 23, 42, 0.72)';
-      ctx.lineWidth = 5;
-      ctx.beginPath();
-      ctx.moveTo(aim.startX, aim.startY);
-      ctx.lineTo(aim.contactX, aim.contactY);
-      ctx.stroke();
-
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 2.4;
-      ctx.beginPath();
-      ctx.moveTo(aim.startX, aim.startY);
-      ctx.lineTo(aim.contactX, aim.contactY);
-      ctx.stroke();
-
-      // خط الانعكاس للكرة البيضاء
-      ctx.strokeStyle = 'rgba(15, 23, 42, 0.72)';
-      ctx.lineWidth = 5;
-      ctx.beginPath();
-      ctx.moveTo(aim.contactX, aim.contactY);
-      ctx.lineTo(aim.cueRefEndX, aim.cueRefEndY);
-      ctx.stroke();
-
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 2.4;
-      ctx.beginPath();
-      ctx.moveTo(aim.contactX, aim.contactY);
-      ctx.lineTo(aim.cueRefEndX, aim.cueRefEndY);
-      ctx.stroke();
-
-      // إذا أصاب كرة مستهدفة: رسم مسار الكرة المستهدفة كما في الصورة
-      if (aim.mode === 'ball') {
-        ctx.strokeStyle = 'rgba(15, 23, 42, 0.72)';
-        ctx.lineWidth = 5;
-        ctx.beginPath();
-        ctx.moveTo(aim.contactX, aim.contactY);
-        ctx.lineTo(aim.objEndX, aim.objEndY);
-        ctx.stroke();
-
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 2.4;
-        ctx.beginPath();
-        ctx.moveTo(aim.contactX, aim.contactY);
-        ctx.lineTo(aim.objEndX, aim.objEndY);
-        ctx.stroke();
-      }
-
-      // الحلقة الدائرية المفرغة عند نقطة التلامس (كما في الصورة المرفقة)
-      ctx.beginPath();
-      ctx.arc(aim.contactX, aim.contactY, 13, 0, Math.PI * 2);
-      ctx.strokeStyle = 'rgba(15, 23, 42, 0.85)';
-      ctx.lineWidth = 6.5;
-      ctx.stroke();
-
-      ctx.beginPath();
-      ctx.arc(aim.contactX, aim.contactY, 13, 0, Math.PI * 2);
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 2.8;
-      ctx.stroke();
-
-      // رسم عصا التصويب خلف الكرة البيضاء
-      const cueBall = poolRuntime.balls.find(b => b.id === 0 && !b.pocketed);
-      if (cueBall) {
-        const pullBack = 14 + (poolRuntime.shotPower / 100) * 28;
-        const tipX = cueBall.x - Math.cos(poolRuntime.cueAngle) * pullBack;
-        const tipY = cueBall.y - Math.sin(poolRuntime.cueAngle) * pullBack;
-        const buttX = cueBall.x - Math.cos(poolRuntime.cueAngle) * (pullBack + 160);
-        const buttY = cueBall.y - Math.sin(poolRuntime.cueAngle) * (pullBack + 160);
-
-        ctx.strokeStyle = 'rgba(0, 0, 0, 0.35)';
-        ctx.lineWidth = 8;
-        ctx.beginPath();
-        ctx.moveTo(tipX + 3, tipY + 5);
-        ctx.lineTo(buttX + 3, buttY + 5);
-        ctx.stroke();
-
-        const cueGrad = ctx.createLinearGradient(tipX, tipY, buttX, buttY);
-        cueGrad.addColorStop(0, '#f8fafc');
-        cueGrad.addColorStop(0.06, '#0f172a');
-        cueGrad.addColorStop(0.1, '#f59e0b');
-        cueGrad.addColorStop(0.68, '#b45309');
-        cueGrad.addColorStop(0.72, '#1e293b');
-        cueGrad.addColorStop(1, '#451a03');
-
-        ctx.strokeStyle = cueGrad;
-        ctx.lineWidth = 7.5;
-        ctx.beginPath();
-        ctx.moveTo(tipX, tipY);
-        ctx.lineTo(buttX, buttY);
-        ctx.stroke();
-
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.moveTo(tipX, tipY - 1.5);
-        ctx.lineTo(buttX, buttY - 1.5);
-        ctx.stroke();
-      }
-
-      ctx.restore();
-    }
-
-    function drawSingleRealisticSpinningBall(ctx, b) {
-      // ظل ناعم للكرة على الجوخ
-      ctx.save();
-      ctx.beginPath();
-      ctx.arc(b.x + 2.2, b.y + 3.2, BALL_RADIUS, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.36)';
-      ctx.fill();
-      ctx.restore();
-
-      ctx.save();
-      ctx.translate(b.x, b.y);
-
-      // قاعدة الكرة
-      ctx.beginPath();
-      ctx.arc(0, 0, BALL_RADIUS, 0, Math.PI * 2);
-      ctx.fillStyle = b.id === 0 ? '#f8fafc' : b.color;
-      ctx.fill();
-
-      // قصّ داخل الكرة لتدوير الشريط والرقم مع دوران الكرة الحقيقي
-      ctx.save();
-      ctx.beginPath();
-      ctx.arc(0, 0, BALL_RADIUS, 0, Math.PI * 2);
-      ctx.clip();
-
-      // دوران ثلاثي الأبعاد للشريط والرقم بناءً على rotX و rotY و rotZ
-      const cosX = Math.cos(b.rotX);
-      const sinX = Math.sin(b.rotX);
-      const cosY = Math.cos(b.rotY);
-      const sinY = Math.sin(b.rotY);
-
-      ctx.rotate(b.rotZ);
-
-      if (b.type === 'stripe') {
-        const bandShiftY = sinX * BALL_RADIUS * 0.65;
-        const bandHeight = Math.max(4.5, BALL_RADIUS * 0.95 * Math.abs(cosX));
-        ctx.fillStyle = '#f8fafc';
-        ctx.fillRect(-BALL_RADIUS * 1.2, bandShiftY - bandHeight / 2, BALL_RADIUS * 2.4, bandHeight);
-      }
-
-      if (b.number > 0) {
-        // إحداثيات مركز الرقعة الدائرية للرقم أثناء دوران الكرة
-        const badgeX = sinY * BALL_RADIUS * 0.58;
-        const badgeY = sinX * BALL_RADIUS * 0.58;
-        const visibility = cosX * cosY;
-
-        if (visibility > -0.25) {
-          const scaleFactor = Math.max(0.45, Math.min(1, 0.65 + 0.35 * Math.abs(visibility)));
-          const badgeR = BALL_RADIUS * 0.44 * scaleFactor;
-
-          ctx.beginPath();
-          ctx.arc(badgeX, badgeY, badgeR, 0, Math.PI * 2);
-          ctx.fillStyle = '#f8fafc';
-          ctx.fill();
-
-          ctx.save();
-          ctx.translate(badgeX, badgeY);
-          ctx.scale(scaleFactor, scaleFactor);
-          ctx.fillStyle = '#0f172a';
-          ctx.font = '900 8.5px Cairo, sans-serif';
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.fillText(String(b.number), 0, 0.4);
-          ctx.restore();
-        }
-      }
-
-      ctx.restore();
-
-      // تظليل كروي واقعي وإضاءة علوية
-      const sphereShade = ctx.createRadialGradient(
-        -BALL_RADIUS * 0.35, -BALL_RADIUS * 0.35, BALL_RADIUS * 0.12,
-        0, 0, BALL_RADIUS * 1.05
-      );
-      sphereShade.addColorStop(0, 'rgba(255, 255, 255, 0.45)');
-      sphereShade.addColorStop(0.55, 'rgba(255, 255, 255, 0.04)');
-      sphereShade.addColorStop(1, 'rgba(2, 6, 23, 0.52)');
-
-      ctx.beginPath();
-      ctx.arc(0, 0, BALL_RADIUS, 0, Math.PI * 2);
-      ctx.fillStyle = sphereShade;
-      ctx.fill();
-
-      ctx.lineWidth = 1.2;
-      ctx.strokeStyle = 'rgba(15, 23, 42, 0.55)';
-      ctx.stroke();
-
-      ctx.restore();
-    }
-
-    function drawPoolScene() {
-      const canvas = document.getElementById('poolCanvas');
-      if (!canvas) return;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
-
-      const scaleX = canvas.width / POOL_WORLD_W;
-      const scaleY = canvas.height / POOL_WORLD_H;
-
-      ctx.save();
-      ctx.scale(scaleX, scaleY);
-
-      // إطار خشبي دافئ شبيه بالصورة المرفقة
-      const woodGrad = ctx.createLinearGradient(0, 0, POOL_WORLD_W, POOL_WORLD_H);
-      woodGrad.addColorStop(0, '#854d0e');
-      woodGrad.addColorStop(0.5, '#a16207');
-      woodGrad.addColorStop(1, '#713f12');
-      ctx.fillStyle = woodGrad;
-      ctx.fillRect(0, 0, POOL_WORLD_W, POOL_WORLD_H);
-
-      // مسامير/علامات معدنية على الإطار الخشبي
-      const railMarks = [
-        [14, 112], [14, POOL_WORLD_H / 2], [14, POOL_WORLD_H - 112],
-        [POOL_WORLD_W - 14, 112], [POOL_WORLD_W - 14, POOL_WORLD_H / 2], [POOL_WORLD_W - 14, POOL_WORLD_H - 112],
-        [225, 14], [POOL_WORLD_W - 225, 14],
-        [225, POOL_WORLD_H - 14], [POOL_WORLD_W - 225, POOL_WORLD_H - 14]
-      ];
-      for (const [mx, my] of railMarks) {
-        ctx.beginPath();
-        ctx.arc(mx, my, 4.2, 0, Math.PI * 2);
-        ctx.fillStyle = '#fde68a';
-        ctx.fill();
-        ctx.lineWidth = 1.2;
-        ctx.strokeStyle = '#451a03';
-        ctx.stroke();
-      }
-
-      // الوسادات الخضراء البارزة حول الطاولة
-      ctx.fillStyle = '#15803d';
-      ctx.fillRect(24, 24, POOL_WORLD_W - 48, POOL_WORLD_H - 48);
-
-      // سطح الجوخ الأخضر الداخلي بإضاءة مركزية واقعية
-      const innerX = 36;
-      const innerY = 36;
-      const innerW = POOL_WORLD_W - 72;
-      const innerH = POOL_WORLD_H - 72;
-
-      const feltGrad = ctx.createRadialGradient(
-        POOL_WORLD_W * 0.5, POOL_WORLD_H * 0.5, 30,
-        POOL_WORLD_W * 0.5, POOL_WORLD_H * 0.5, POOL_WORLD_W * 0.58
-      );
-      feltGrad.addColorStop(0, '#22c55e');
-      feltGrad.addColorStop(0.55, '#15803d');
-      feltGrad.addColorStop(1, '#14532d');
-      ctx.fillStyle = feltGrad;
-      ctx.fillRect(innerX, innerY, innerW, innerH);
-
-      // ظل داخلي عميق تحت الوسادات
-      ctx.strokeStyle = 'rgba(5, 46, 22, 0.72)';
-      ctx.lineWidth = 8;
-      ctx.strokeRect(innerX + 3, innerY + 3, innerW - 6, innerH - 6);
-
-      // الجيوب الستة
-      for (const p of POCKETS) {
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, POCKET_RADIUS + 3, 0, Math.PI * 2);
-        ctx.fillStyle = '#ca8a04';
-        ctx.fill();
-
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, POCKET_RADIUS, 0, Math.PI * 2);
-        ctx.fillStyle = '#030712';
-        ctx.fill();
-        ctx.lineWidth = 2.5;
-        ctx.strokeStyle = '#0f172a';
-        ctx.stroke();
-      }
-
-      // الكرات الدوارة
-      for (const b of poolRuntime.balls) {
-        if (b.pocketed) continue;
-        drawSingleRealisticSpinningBall(ctx, b);
-      }
-
-      // مؤشر التصويب والانعكاس
-      drawAimIndicatorOnCanvas(ctx);
-
-      ctx.restore();
+      readout.textContent = `${deg}°`;
     }
 
     function resizeAndDrawPool() {
       const canvas = document.getElementById('poolCanvas');
       if (!canvas) return;
       const rect = canvas.getBoundingClientRect();
-      if (rect.width > 0 && rect.height > 0) {
-        canvas.width = Math.round(rect.width);
-        canvas.height = Math.round(rect.height);
+      const targetW = Math.max(320, Math.round(rect.width || 800));
+      const targetH = Math.max(160, Math.round(rect.height || targetW * 0.5));
+      if (canvas.width !== targetW || canvas.height !== targetH) {
+        canvas.width = targetW;
+        canvas.height = targetH;
       }
-      drawPoolScene();
+      drawPoolTable();
     }
 
-    // تسديد الكرة البيضاء
-    function executeCueShot(powerPercent, fromRemote = false) {
+    function computeAimRayPreview(cueBall, angle) {
+      const dirX = Math.cos(angle);
+      const dirY = Math.sin(angle);
+      let minT = 700;
+      let hitBall = null;
+      let hitWallNormal = null;
+
+      // حدود اللعب الداخلية (داخل الوسادات الخضراء)
+      const minX = 44 + BALL_RADIUS;
+      const maxX = POOL_WORLD_W - 44 - BALL_RADIUS;
+      const minY = 44 + BALL_RADIUS;
+      const maxY = POOL_WORLD_H - 44 - BALL_RADIUS;
+
+      if (dirX > 1e-5) {
+        const tRight = (maxX - cueBall.x) / dirX;
+        if (tRight > 0 && tRight < minT) {
+          minT = tRight;
+          hitWallNormal = { nx: -1, ny: 0 };
+        }
+      } else if (dirX < -1e-5) {
+        const tLeft = (minX - cueBall.x) / dirX;
+        if (tLeft > 0 && tLeft < minT) {
+          minT = tLeft;
+          hitWallNormal = { nx: 1, ny: 0 };
+        }
+      }
+
+      if (dirY > 1e-5) {
+        const tBottom = (maxY - cueBall.y) / dirY;
+        if (tBottom > 0 && tBottom < minT) {
+          minT = tBottom;
+          hitWallNormal = { nx: 0, ny: -1 };
+        }
+      } else if (dirY < -1e-5) {
+        const tTop = (minY - cueBall.y) / dirY;
+        if (tTop > 0 && tTop < minT) {
+          minT = tTop;
+          hitWallNormal = { nx: 0, ny: 1 };
+        }
+      }
+
+      const twoR = BALL_RADIUS * 2;
+      for (const b of poolRuntime.balls) {
+        if (b.pocketed || b.type === 'cue') continue;
+        const ocX = cueBall.x - b.x;
+        const ocY = cueBall.y - b.y;
+        const proj = ocX * dirX + ocY * dirY;
+        const cLenSq = ocX * ocX + ocY * ocY - twoR * twoR;
+        const disc = proj * proj - cLenSq;
+        if (disc >= 0) {
+          const tHit = -proj - Math.sqrt(disc);
+          if (tHit > 0 && tHit < minT) {
+            minT = tHit;
+            hitBall = b;
+            hitWallNormal = null;
+          }
+        }
+      }
+
+      const contactX = cueBall.x + dirX * minT;
+      const contactY = cueBall.y + dirY * minT;
+
+      if (hitBall) {
+        const nx = (hitBall.x - contactX) / (BALL_RADIUS * 2);
+        const ny = (hitBall.y - contactY) / (BALL_RADIUS * 2);
+        const targetEndX = hitBall.x + nx * 110;
+        const targetEndY = hitBall.y + ny * 110;
+        return {
+          contactX,
+          contactY,
+          hitBall,
+          targetEndX,
+          targetEndY,
+          reflectEndX: null,
+          reflectEndY: null
+        };
+      }
+
+      if (hitWallNormal) {
+        const dot = dirX * hitWallNormal.nx + dirY * hitWallNormal.ny;
+        const rx = dirX - 2 * dot * hitWallNormal.nx;
+        const ry = dirY - 2 * dot * hitWallNormal.ny;
+        return {
+          contactX,
+          contactY,
+          hitBall: null,
+          targetEndX: null,
+          targetEndY: null,
+          reflectEndX: contactX + rx * 140,
+          reflectEndY: contactY + ry * 140
+        };
+      }
+
+      return {
+        contactX,
+        contactY,
+        hitBall: null,
+        targetEndX: null,
+        targetEndY: null,
+        reflectEndX: null,
+        reflectEndY: null
+      };
+    }
+
+    function drawSingleRealisticBall(ctx, ball, scale) {
+      const r = BALL_RADIUS * scale;
+      const cx = ball.x * scale;
+      const cy = ball.y * scale;
+
+      ctx.save();
+
+      // ظل أرضي واقعي للكرة
+      ctx.beginPath();
+      ctx.arc(cx + 2.2 * scale, cy + 3 * scale, r, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.36)';
+      ctx.fill();
+
+      // قص حدود الكرة
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.clip();
+
+      // قاعدة الكرة
+      if (ball.type === 'cue') {
+        const grad = ctx.createRadialGradient(cx - r * 0.35, cy - r * 0.35, r * 0.1, cx, cy, r);
+        grad.addColorStop(0, '#ffffff');
+        grad.addColorStop(0.75, '#f1f5f9');
+        grad.addColorStop(1, '#cbd5e1');
+        ctx.fillStyle = grad;
+        ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+      } else {
+        ctx.fillStyle = ball.type === 'stripe' ? '#f8fafc' : ball.color;
+        ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+
+        if (ball.type === 'stripe') {
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate(ball.spinAngle);
+          ctx.fillStyle = ball.color;
+          ctx.fillRect(-r * 1.2, -r * 0.46, r * 2.4, r * 0.92);
+          ctx.restore();
+        }
+
+        // قرص الرقم المتحرك مع دوران الكرة (لا يبقى ثابتًا في الأعلى)
+        const rotOffsetX = Math.cos(ball.spinAngle) * r * 0.42;
+        const rotOffsetY = Math.sin(ball.spinAngle) * r * 0.42;
+        const badgeX = cx + rotOffsetX;
+        const badgeY = cy + rotOffsetY;
+
+        ctx.beginPath();
+        ctx.arc(badgeX, badgeY, r * 0.43, 0, Math.PI * 2);
+        ctx.fillStyle = '#ffffff';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(15, 23, 42, 0.35)';
+        ctx.lineWidth = 1 * scale;
+        ctx.stroke();
+
+        ctx.save();
+        ctx.translate(badgeX, badgeY);
+        ctx.rotate(ball.spinAngle * 0.65);
+        ctx.fillStyle = '#0f172a';
+        ctx.font = `900 ${Math.max(8, Math.round(r * 0.62))}px Cairo, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(String(ball.number), 0, 0.5 * scale);
+        ctx.restore();
+      }
+
+      // لمعان كروي علوي
+      const shine = ctx.createRadialGradient(cx - r * 0.36, cy - r * 0.38, r * 0.05, cx - r * 0.2, cy - r * 0.2, r * 0.95);
+      shine.addColorStop(0, 'rgba(255, 255, 255, 0.55)');
+      shine.addColorStop(0.45, 'rgba(255, 255, 255, 0.12)');
+      shine.addColorStop(1, 'rgba(0, 0, 0, 0.28)');
+      ctx.fillStyle = shine;
+      ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+
+      ctx.restore();
+
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.42)';
+      ctx.lineWidth = 1.1 * scale;
+      ctx.stroke();
+    }
+
+    function drawPoolTable() {
+      const canvas = document.getElementById('poolCanvas');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+
+      const scale = canvas.width / POOL_WORLD_W;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      // 1. الإطار الخشبي الدافئ الخارجي
+      const woodGrad = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
+      woodGrad.addColorStop(0, '#7c3f1d');
+      woodGrad.addColorStop(0.5, '#9a5228');
+      woodGrad.addColorStop(1, '#5e2d12');
+      ctx.fillStyle = woodGrad;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // مسامير زخرفية على الإطار الخشبي
+      const studs = [
+        [14, 14], [POOL_WORLD_W * 0.25, 14], [POOL_WORLD_W * 0.75, 14], [POOL_WORLD_W - 14, 14],
+        [14, POOL_WORLD_H - 14], [POOL_WORLD_W * 0.25, POOL_WORLD_H - 14], [POOL_WORLD_W * 0.75, POOL_WORLD_H - 14], [POOL_WORLD_W - 14, POOL_WORLD_H - 14],
+        [14, POOL_WORLD_H * 0.5], [POOL_WORLD_W - 14, POOL_WORLD_H * 0.5]
+      ];
+      studs.forEach(([sx, sy]) => {
+        ctx.beginPath();
+        ctx.arc(sx * scale, sy * scale, 3.6 * scale, 0, Math.PI * 2);
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fill();
+        ctx.strokeStyle = '#334155';
+        ctx.lineWidth = 1 * scale;
+        ctx.stroke();
+      });
+
+      // 2. الوسادات الخضراء البارزة
+      ctx.fillStyle = '#15803d';
+      ctx.fillRect(28 * scale, 28 * scale, (POOL_WORLD_W - 56) * scale, (POOL_WORLD_H - 56) * scale);
+
+      // 3. سطح الجوخ الأخضر الداخلي مع إضاءة مركزية واقعية
+      const feltX = 44 * scale;
+      const feltY = 44 * scale;
+      const feltW = (POOL_WORLD_W - 88) * scale;
+      const feltH = (POOL_WORLD_H - 88) * scale;
+
+      const feltGrad = ctx.createRadialGradient(
+        feltX + feltW * 0.5,
+        feltY + feltH * 0.5,
+        feltH * 0.08,
+        feltX + feltW * 0.5,
+        feltY + feltH * 0.5,
+        feltW * 0.62
+      );
+      feltGrad.addColorStop(0, '#22c55e');
+      feltGrad.addColorStop(0.55, '#16a34a');
+      feltGrad.addColorStop(1, '#14532d');
+
+      ctx.fillStyle = feltGrad;
+      ctx.fillRect(feltX, feltY, feltW, feltH);
+
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.35)';
+      ctx.lineWidth = 2 * scale;
+      ctx.strokeRect(feltX, feltY, feltW, feltH);
+
+      // 4. الجيوب الستة
+      POCKETS.forEach(p => {
+        const px = p.x * scale;
+        const py = p.y * scale;
+        const pr = POCKET_RADIUS * scale;
+
+        ctx.beginPath();
+        ctx.arc(px, py, pr * 1.14, 0, Math.PI * 2);
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(px, py, pr, 0, Math.PI * 2);
+        ctx.fillStyle = '#050811';
+        ctx.fill();
+      });
+
+      // 5. مؤشر التصويب والانعكاس (حلقة مفرغة بيضاء ذات حواف داكنة عند نقطة التلامس)
+      const cueBall = poolRuntime.balls.find(b => b.type === 'cue' && !b.pocketed);
+      if (cueBall && !poolRuntime.isAnimating && !poolRuntime.gameOver && poolRuntime.turn === 'human') {
+        const ray = computeAimRayPreview(cueBall, poolRuntime.cueAngle);
+
+        const drawOutlinedLine = (x1, y1, x2, y2) => {
+          ctx.beginPath();
+          ctx.moveTo(x1 * scale, y1 * scale);
+          ctx.lineTo(x2 * scale, y2 * scale);
+          ctx.strokeStyle = 'rgba(15, 23, 42, 0.85)';
+          ctx.lineWidth = 5 * scale;
+          ctx.lineCap = 'round';
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.moveTo(x1 * scale, y1 * scale);
+          ctx.lineTo(x2 * scale, y2 * scale);
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 2.4 * scale;
+          ctx.lineCap = 'round';
+          ctx.stroke();
+        };
+
+        drawOutlinedLine(cueBall.x, cueBall.y, ray.contactX, ray.contactY);
+
+        if (ray.targetEndX !== null && ray.targetEndY !== null) {
+          drawOutlinedLine(ray.contactX, ray.contactY, ray.targetEndX, ray.targetEndY);
+        } else if (ray.reflectEndX !== null && ray.reflectEndY !== null) {
+          drawOutlinedLine(ray.contactX, ray.contactY, ray.reflectEndX, ray.reflectEndY);
+        }
+
+        // الحلقة البيضاء المفرغة عند نقطة التلامس
+        const ringR = BALL_RADIUS * 1.15 * scale;
+        ctx.beginPath();
+        ctx.arc(ray.contactX * scale, ray.contactY * scale, ringR, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(15, 23, 42, 0.9)';
+        ctx.lineWidth = 5.5 * scale;
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(ray.contactX * scale, ray.contactY * scale, ringR, 0, Math.PI * 2);
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2.6 * scale;
+        ctx.stroke();
+
+        // عصا البلياردو الخشبية خلف الكرة البيضاء (تتراجع للخلف مع زيادة القوة)
+        const pullBack = 14 + (poolRuntime.shotPower / 100) * 44;
+        const tipX = cueBall.x - Math.cos(poolRuntime.cueAngle) * pullBack;
+        const tipY = cueBall.y - Math.sin(poolRuntime.cueAngle) * pullBack;
+        const buttX = cueBall.x - Math.cos(poolRuntime.cueAngle) * (pullBack + 240);
+        const buttY = cueBall.y - Math.sin(poolRuntime.cueAngle) * (pullBack + 240);
+
+        ctx.beginPath();
+        ctx.moveTo(tipX * scale, tipY * scale);
+        ctx.lineTo(buttX * scale, buttY * scale);
+        ctx.strokeStyle = '#c26d1f';
+        ctx.lineWidth = 5.5 * scale;
+        ctx.lineCap = 'round';
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(tipX * scale, tipY * scale);
+        ctx.lineTo(
+          (tipX + (buttX - tipX) * 0.14) * scale,
+          (tipY + (buttY - tipY) * 0.14) * scale
+        );
+        ctx.strokeStyle = '#f8fafc';
+        ctx.lineWidth = 4.5 * scale;
+        ctx.stroke();
+      }
+
+      // 6. رسم جميع الكرات
+      poolRuntime.balls.forEach(ball => {
+        if (!ball.pocketed) {
+          drawSingleRealisticBall(ctx, ball, scale);
+        }
+      });
+    }
+
+    function launchCueBallWithPower(rawPower, isRemoteMirror = false) {
       if (poolRuntime.isAnimating || poolRuntime.gameOver) return;
-      const cueBall = poolRuntime.balls.find(b => b.id === 0 && !b.pocketed);
+      const cueBall = poolRuntime.balls.find(b => b.type === 'cue' && !b.pocketed);
       if (!cueBall) return;
 
-      const clampedPower = Math.max(0, Math.min(100, powerPercent));
-      if (clampedPower <= 0) return;
-      const speed = 6.5 + (clampedPower / 100) * 23.5;
+      const effectivePower = Math.max(12, Math.min(100, rawPower || 35));
+      // قوة تسديد قوية وواضحة
+      const speed = 7 + (effectivePower / 100) * 23;
 
       cueBall.vx = Math.cos(poolRuntime.cueAngle) * speed;
       cueBall.vy = Math.sin(poolRuntime.cueAngle) * speed;
+      cueBall.spinAxisX = -cueBall.vy;
+      cueBall.spinAxisY = cueBall.vx;
 
       poolRuntime.isAnimating = true;
       poolRuntime.shotPocketed = [];
       poolRuntime.shotFirstHit = null;
       poolRuntime.shotRailHit = false;
+      poolRuntime.shotPower = 0;
+      updatePowerBarUI();
 
-      if (!fromRemote) {
-        broadcastZeroLagEvent('pool_shot_fire', {
+      if (!isRemoteMirror) {
+        broadcastZeroLagEvent('pool_shot_sync', {
           cueAngle: poolRuntime.cueAngle,
-          shotPower: clampedPower
+          shotPower: effectivePower
         });
       }
 
@@ -2295,73 +2455,66 @@
     }
 
     function stepPoolPhysicsLoop() {
-      const minX = 28 + BALL_RADIUS;
-      const maxX = POOL_WORLD_W - 28 - BALL_RADIUS;
-      const minY = 28 + BALL_RADIUS;
-      const maxY = POOL_WORLD_H - 28 - BALL_RADIUS;
-      const friction = 0.9885;
+      const minX = 44 + BALL_RADIUS;
+      const maxX = POOL_WORLD_W - 44 - BALL_RADIUS;
+      const minY = 44 + BALL_RADIUS;
+      const maxY = POOL_WORLD_H - 44 - BALL_RADIUS;
 
       let anyMoving = false;
 
       for (const b of poolRuntime.balls) {
         if (b.pocketed) continue;
-        b.x += b.vx;
-        b.y += b.vy;
 
-        // تحديث دوران الكرة 3D حسب السرعة والاتجاه حتى لا يبقى الرقم ثابتًا
-        const speedNow = Math.hypot(b.vx, b.vy);
-        if (speedNow > 0.05) {
-          const rollStep = speedNow / BALL_RADIUS;
-          const moveAngle = Math.atan2(b.vy, b.vx);
-          b.rotX += Math.sin(moveAngle) * rollStep;
-          b.rotY += Math.cos(moveAngle) * rollStep;
-          b.rotZ += (b.vx - b.vy) * 0.008;
-        }
+        const speed = Math.hypot(b.vx, b.vy);
+        if (speed > 0.04) {
+          anyMoving = true;
+          b.x += b.vx;
+          b.y += b.vy;
 
-        b.vx *= friction;
-        b.vy *= friction;
+          // دوران واقعي للكرة بحيث يتحرك الرقم مع الدوران
+          b.spinAngle = (b.spinAngle + speed * 0.045) % (Math.PI * 2);
 
-        if (Math.hypot(b.vx, b.vy) < 0.06) {
+          b.vx *= 0.988;
+          b.vy *= 0.988;
+
+          if (b.x < minX) {
+            b.x = minX;
+            b.vx = Math.abs(b.vx) * 0.88;
+            poolRuntime.shotRailHit = true;
+          } else if (b.x > maxX) {
+            b.x = maxX;
+            b.vx = -Math.abs(b.vx) * 0.88;
+            poolRuntime.shotRailHit = true;
+          }
+
+          if (b.y < minY) {
+            b.y = minY;
+            b.vy = Math.abs(b.vy) * 0.88;
+            poolRuntime.shotRailHit = true;
+          } else if (b.y > maxY) {
+            b.y = maxY;
+            b.vy = -Math.abs(b.vy) * 0.88;
+            poolRuntime.shotRailHit = true;
+          }
+
+          // سقوط الكرة في الجيب
+          for (const p of POCKETS) {
+            if (Math.hypot(b.x - p.x, b.y - p.y) <= POCKET_RADIUS) {
+              b.pocketed = true;
+              b.vx = 0;
+              b.vy = 0;
+              poolRuntime.shotPocketed.push(b);
+              break;
+            }
+          }
+        } else {
           b.vx = 0;
           b.vy = 0;
-        } else {
-          anyMoving = true;
-        }
-
-        // اصطدام بالحواف
-        if (b.x < minX) {
-          b.x = minX;
-          b.vx = Math.abs(b.vx) * 0.86;
-          poolRuntime.shotRailHit = true;
-        } else if (b.x > maxX) {
-          b.x = maxX;
-          b.vx = -Math.abs(b.vx) * 0.86;
-          poolRuntime.shotRailHit = true;
-        }
-
-        if (b.y < minY) {
-          b.y = minY;
-          b.vy = Math.abs(b.vy) * 0.86;
-          poolRuntime.shotRailHit = true;
-        } else if (b.y > maxY) {
-          b.y = maxY;
-          b.vy = -Math.abs(b.vy) * 0.86;
-          poolRuntime.shotRailHit = true;
-        }
-
-        // سقوط الكرة في الجيوب
-        for (const p of POCKETS) {
-          if (Math.hypot(b.x - p.x, b.y - p.y) < POCKET_RADIUS * 0.86) {
-            b.pocketed = true;
-            b.vx = 0;
-            b.vy = 0;
-            poolRuntime.shotPocketed.push(b);
-            break;
-          }
         }
       }
 
       // تصادم الكرات فيما بينها
+      const twoR = BALL_RADIUS * 2;
       for (let i = 0; i < poolRuntime.balls.length; i++) {
         const a = poolRuntime.balls[i];
         if (a.pocketed) continue;
@@ -2372,17 +2525,15 @@
           const dx = b.x - a.x;
           const dy = b.y - a.y;
           const dist = Math.hypot(dx, dy);
-          const minDist = BALL_RADIUS * 2;
-
-          if (dist > 0 && dist < minDist) {
+          if (dist > 0 && dist < twoR) {
             if (!poolRuntime.shotFirstHit) {
-              if (a.id === 0) poolRuntime.shotFirstHit = b;
-              else if (b.id === 0) poolRuntime.shotFirstHit = a;
+              if (a.type === 'cue') poolRuntime.shotFirstHit = b;
+              else if (b.type === 'cue') poolRuntime.shotFirstHit = a;
             }
 
             const nx = dx / dist;
             const ny = dy / dist;
-            const overlap = (minDist - dist) * 0.5;
+            const overlap = (twoR - dist) * 0.5;
             a.x -= nx * overlap;
             a.y -= ny * overlap;
             b.x += nx * overlap;
@@ -2390,316 +2541,291 @@
 
             const rvx = b.vx - a.vx;
             const rvy = b.vy - a.vy;
-            const velAlongNormal = rvx * nx + rvy * ny;
-            if (velAlongNormal < 0) {
-              const impulse = -velAlongNormal * 0.94;
+            const sepVel = rvx * nx + rvy * ny;
+            if (sepVel < 0) {
+              const impulse = -sepVel * 0.94;
               a.vx -= impulse * nx;
               a.vy -= impulse * ny;
               b.vx += impulse * nx;
               b.vy += impulse * ny;
-              anyMoving = true;
+              a.spinAngle = (a.spinAngle + 0.35) % (Math.PI * 2);
+              b.spinAngle = (b.spinAngle - 0.35) % (Math.PI * 2);
             }
           }
         }
       }
 
-      drawPoolScene();
+      drawPoolTable();
 
       if (anyMoving) {
         poolRuntime.animFrameId = requestAnimationFrame(stepPoolPhysicsLoop);
       } else {
         poolRuntime.isAnimating = false;
         poolRuntime.animFrameId = null;
-        evaluateShotRulesAndTurn();
+        evaluatePoolShotRules();
       }
     }
 
-    function evaluateShotRulesAndTurn() {
-      const shooter = poolRuntime.turn;
-      const shooterGroup = shooter === 'human' ? poolRuntime.humanGroup : poolRuntime.opponentGroup;
-      const rivalGroup = shooter === 'human' ? poolRuntime.opponentGroup : poolRuntime.humanGroup;
+    function evaluatePoolShotRules() {
+      const cuePocketed = poolRuntime.shotPocketed.some(b => b.type === 'cue');
+      const eightPocketed = poolRuntime.shotPocketed.some(b => b.type === 'eight');
+      const groupPocketed = poolRuntime.shotPocketed.filter(b => b.type === 'solid' || b.type === 'stripe');
 
-      const cuePocketed = poolRuntime.shotPocketed.some(b => b.id === 0);
-      const eightBallPocketed = poolRuntime.shotPocketed.some(b => b.id === 8);
-      const objectBallsPocketed = poolRuntime.shotPocketed.filter(b => b.id !== 0 && b.id !== 8);
-
-      // إعادة الكرة البيضاء إذا سقطت
-      const cueBall = poolRuntime.balls.find(b => b.id === 0);
-      if (cuePocketed && cueBall) {
+      // إعادة الكرة البيضاء إذا سقطت في الجيب
+      const cueBall = poolRuntime.balls.find(b => b.type === 'cue');
+      if (cueBall && cueBall.pocketed) {
         cueBall.pocketed = false;
-        cueBall.x = POOL_WORLD_W * 0.74;
+        cueBall.x = POOL_WORLD_W * 0.25;
         cueBall.y = POOL_WORLD_H * 0.5;
         cueBall.vx = 0;
         cueBall.vy = 0;
       }
 
-      // قاعدة الكرة السوداء رقم 8
-      if (eightBallPocketed) {
-        const remainingShooterGroup = poolRuntime.balls.filter(
-          b => !b.pocketed && b.type === shooterGroup
-        );
-        const won = !cuePocketed && shooterGroup !== null && remainingShooterGroup.length === 0;
-        poolRuntime.gameOver = true;
-        updatePoolTurnUI();
-        drawPoolScene();
-        if (won) {
-          setPoolRuleAlert(
-            shooter === 'human'
-              ? 'مبروك! أسقطت الكرة السوداء رقم 8 بشكل قانوني وفزت بالمباراة!'
-              : 'انتهت المباراة: المنافس أسقط الكرة السوداء رقم 8 بشكل قانوني.',
-            'win'
-          );
+      // تحديد المجموعات لأول مرة عند سقوط كرة مصمتة أو مخططة
+      if (!poolRuntime.humanGroup && groupPocketed.length > 0) {
+        const firstGroup = groupPocketed[0].type;
+        if (poolRuntime.turn === 'human') {
+          poolRuntime.humanGroup = firstGroup;
+          poolRuntime.opponentGroup = firstGroup === 'solid' ? 'stripe' : 'solid';
         } else {
-          setPoolRuleAlert(
-            shooter === 'human'
-              ? 'خسارة! تم إسقاط الكرة السوداء رقم 8 مبكرًا أو مع خطأ.'
-              : 'فزت! المنافس أسقط الكرة السوداء رقم 8 بشكل غير قانوني.',
-            'foul'
-          );
+          poolRuntime.opponentGroup = firstGroup;
+          poolRuntime.humanGroup = firstGroup === 'solid' ? 'stripe' : 'solid';
         }
+      }
+
+      if (eightPocketed) {
+        poolRuntime.gameOver = true;
+        if (cuePocketed) {
+          const winner = poolRuntime.turn === 'human' ? 'المنافس' : 'أنت';
+          setPoolRuleAlert(`خطأ جسيم! سقوط الكرة البيضاء مع الكرة 8 — الفائز: ${winner}.`, 'win');
+        } else {
+          const winner = poolRuntime.turn === 'human' ? 'أنت' : 'المنافس';
+          setPoolRuleAlert(`سقطت الكرة السوداء (8)! الفائز في المباراة: ${winner}.`, 'win');
+        }
+        updatePoolTurnUI();
+        drawPoolTable();
         return;
       }
 
-      // تحديد المجموعات إذا لم تُحدد بعد
-      let legalGroupPocketed = false;
-      if (!poolRuntime.humanGroup && !poolRuntime.opponentGroup && objectBallsPocketed.length > 0) {
-        const firstType = objectBallsPocketed[0].type;
-        if (firstType === 'solid' || firstType === 'stripe') {
-          if (shooter === 'human') {
-            poolRuntime.humanGroup = firstType;
-            poolRuntime.opponentGroup = firstType === 'solid' ? 'stripe' : 'solid';
-          } else {
-            poolRuntime.opponentGroup = firstType;
-            poolRuntime.humanGroup = firstType === 'solid' ? 'stripe' : 'solid';
-          }
-          legalGroupPocketed = true;
-        }
-      } else if (shooterGroup) {
-        legalGroupPocketed = objectBallsPocketed.some(b => b.type === shooterGroup);
-      }
+      const activeGroup = poolRuntime.turn === 'human' ? poolRuntime.humanGroup : poolRuntime.opponentGroup;
+      const legalGroupPocketed = activeGroup
+        ? groupPocketed.some(b => b.type === activeGroup)
+        : groupPocketed.length > 0;
 
-      const rivalPocketed = rivalGroup
-        ? objectBallsPocketed.some(b => b.type === rivalGroup)
-        : false;
-
-      // منع الرمي المتكرر: لا رمية متتالية إلا بإسقاط كرة قانونية من مجموعتك دون خطأ
-      const keepTurn = !cuePocketed && legalGroupPocketed && !rivalPocketed;
-
-      if (keepTurn) {
-        setPoolRuleAlert(
-          shooter === 'human'
-            ? 'إسقاط قانوني! استمر في دورك وسدد الكرة.'
-            : 'المنافس أسقط كرة قانونية ويستمر في دوره.',
-          'info'
-        );
+      if (cuePocketed) {
+        poolRuntime.turn = poolRuntime.turn === 'human' ? 'opponent' : 'human';
+        setPoolRuleAlert('خطأ: سقطت الكرة البيضاء في الجيب! انتقل الدور إلى المنافس.', 'foul');
+      } else if (legalGroupPocketed) {
+        setPoolRuleAlert('ضربة قانونية وسقطت كرة من مجموعتك — استمر في دورك!', 'info');
       } else {
-        poolRuntime.turn = shooter === 'human' ? 'opponent' : 'human';
-        const reason = cuePocketed
-          ? 'خطأ (سقوط الكرة البيضاء) — انتقل الدور تلقائيًا.'
-          : 'لم تسقط كرة قانونية من مجموعتك — انتقل الدور تلقائيًا (لا رمية متتالية).';
-        setPoolRuleAlert(reason, cuePocketed ? 'foul' : 'info');
+        poolRuntime.turn = poolRuntime.turn === 'human' ? 'opponent' : 'human';
+        setPoolRuleAlert('لم تسقط كرة من مجموعتك — انتقل الدور تلقائيًا إلى المنافس.', 'info');
       }
 
-      poolRuntime.shotPower = 0;
-      syncPowerBarUI();
       updatePoolTurnUI();
-      drawPoolScene();
+      drawPoolTable();
 
-      // تنفيذ تلقائي لدور الذكاء الاصطناعي عند اللعب ضده
-      if (!poolRuntime.gameOver && poolRuntime.turn === 'opponent' && poolRuntime.matchType === 'ai') {
-        clearTimeout(evaluateShotRulesAndTurn._aiTimer);
-        evaluateShotRulesAndTurn._aiTimer = setTimeout(() => {
-          runOpponentTurn();
-        }, 900);
+      // إذا كان النمط ضد الذكاء الاصطناعي وأصبح الدور للمنافس، نفذ ضربته تلقائيًا بعد لحظة قصيرة
+      if (poolRuntime.matchType === 'ai' && poolRuntime.turn === 'opponent' && !poolRuntime.gameOver) {
+        setTimeout(() => {
+          triggerAiOpponentShot();
+        }, 700);
       }
     }
 
-    function runOpponentTurn() {
+    function triggerAiOpponentShot() {
       if (poolRuntime.isAnimating || poolRuntime.gameOver || poolRuntime.turn !== 'opponent') return;
-      const cueBall = poolRuntime.balls.find(b => b.id === 0 && !b.pocketed);
-      if (!cueBall) return;
+      const cueBall = poolRuntime.balls.find(b => b.type === 'cue' && !b.pocketed);
+      const targets = poolRuntime.balls.filter(b => !b.pocketed && b.type !== 'cue');
+      if (!cueBall || targets.length === 0) return;
 
-      const targetGroup = poolRuntime.opponentGroup;
-      let candidates = poolRuntime.balls.filter(b => !b.pocketed && b.id !== 0 && b.id !== 8);
-      if (targetGroup) {
-        const filtered = candidates.filter(b => b.type === targetGroup);
-        if (filtered.length > 0) candidates = filtered;
-        else {
-          const eight = poolRuntime.balls.find(b => !b.pocketed && b.id === 8);
-          if (eight) candidates = [eight];
-        }
-      }
+      const chosen = targets[Math.floor(Math.random() * targets.length)];
+      let angle = Math.atan2(chosen.y - cueBall.y, chosen.x - cueBall.x);
 
-      const chosen = candidates[Math.floor(Math.random() * candidates.length)];
-      let angle = Math.atan2(POOL_WORLD_H / 2 - cueBall.y, POOL_WORLD_W / 2 - cueBall.x);
-      if (chosen) {
-        angle = Math.atan2(chosen.y - cueBall.y, chosen.x - cueBall.x);
-      }
+      const jitterDeg = poolRuntime.aiDifficulty === 'easy' ? 14 : poolRuntime.aiDifficulty === 'hard' ? 2 : 7;
+      const jitterRad = ((Math.random() * 2 - 1) * jitterDeg * Math.PI) / 180;
+      angle += jitterRad;
 
-      const spread = poolRuntime.aiDifficulty === 'easy'
-        ? 0.24
-        : poolRuntime.aiDifficulty === 'hard'
-          ? 0.04
-          : 0.12;
-
-      poolRuntime.cueAngle = angle + (Math.random() - 0.5) * spread;
-      syncWheelReadoutUI();
-
-      const power = poolRuntime.aiDifficulty === 'easy'
-        ? 38 + Math.random() * 20
-        : poolRuntime.aiDifficulty === 'hard'
-          ? 55 + Math.random() * 28
-          : 45 + Math.random() * 25;
-
-      executeCueShot(power);
+      poolRuntime.cueAngle = angle;
+      updateAngleReadoutUI();
+      const aiPower = poolRuntime.aiDifficulty === 'hard' ? 68 : poolRuntime.aiDifficulty === 'easy' ? 42 : 55;
+      launchCueBallWithPower(aiPower, false);
     }
 
-    // إعداد عجلة الزاوية العمودية على يمين الطاولة + شريط القوة العمودي على يسار الطاولة + السحب على الطاولة
+    // تهيئة أدوات التحكم بالطاولة وشريط القوة وعجلة الزاوية
     function initPoolControls() {
-      const wheelEl = document.getElementById('rightAngleWheel');
-      const powerBarEl = document.getElementById('verticalPowerBar');
-      const canvasEl = document.getElementById('poolCanvas');
-      const manualOppBtn = document.getElementById('manualOpponentShotBtn');
+      const powerBar = document.getElementById('verticalPowerBar');
+      const angleWheel = document.getElementById('rightAngleWheel');
+      const canvas = document.getElementById('poolCanvas');
+      const aiBtn = document.getElementById('manualOpponentShotBtn');
       const restartBtn = document.getElementById('restartPoolMatchBtn');
 
-      // حركة بطيئة وسلسة لزاوية العصا
-      const SLOW_WHEEL_SENSITIVITY = 0.0022;
-      const SLOW_TABLE_DRAG_SENSITIVITY = 0.0028;
-
-      if (wheelEl) {
-        wheelEl.addEventListener('pointerdown', (e) => {
-          if (poolRuntime.isAnimating || poolRuntime.gameOver || poolRuntime.turn !== 'human') return;
-          poolRuntime.draggingWheel = true;
-          poolRuntime.wheelLastY = e.clientY;
-          wheelEl.setPointerCapture(e.pointerId);
-        });
-
-        wheelEl.addEventListener('pointermove', (e) => {
-          if (!poolRuntime.draggingWheel || poolRuntime.wheelLastY === null) return;
-          const dy = e.clientY - poolRuntime.wheelLastY;
-          poolRuntime.wheelLastY = e.clientY;
-          poolRuntime.cueAngle += dy * SLOW_WHEEL_SENSITIVITY;
-          poolRuntime.wheelDrumOffset += dy * 0.45;
-          syncWheelReadoutUI();
-          drawPoolScene();
-          broadcastZeroLagEvent('pool_aim_sync', {
-            cueAngle: poolRuntime.cueAngle,
-            shotPower: poolRuntime.shotPower,
-            wheelDrumOffset: poolRuntime.wheelDrumOffset
-          });
-        });
-
-        const stopWheelDrag = () => {
-          poolRuntime.draggingWheel = false;
-          poolRuntime.wheelLastY = null;
-        };
-        wheelEl.addEventListener('pointerup', stopWheelDrag);
-        wheelEl.addEventListener('pointercancel', stopWheelDrag);
-
-        wheelEl.addEventListener('wheel', (e) => {
-          if (poolRuntime.isAnimating || poolRuntime.gameOver || poolRuntime.turn !== 'human') return;
-          e.preventDefault();
-          poolRuntime.cueAngle += e.deltaY * 0.0008;
-          poolRuntime.wheelDrumOffset += e.deltaY * 0.08;
-          syncWheelReadoutUI();
-          drawPoolScene();
-        }, { passive: false });
-      }
-
-      // شريط قوة الضربة العمودي على يسار الطاولة: السحب ثم الإفلات يسدد الكرة تلقائيًا
-      if (powerBarEl) {
-        const updatePowerFromClientY = (clientY) => {
-          const rect = powerBarEl.getBoundingClientRect();
-          const ratio = Math.max(0, Math.min(1, (clientY - rect.top) / rect.height));
-          poolRuntime.shotPower = Math.round(ratio * 100);
-          syncPowerBarUI();
-        };
-
-        powerBarEl.addEventListener('pointerdown', (e) => {
-          if (poolRuntime.isAnimating || poolRuntime.gameOver || poolRuntime.turn !== 'human') return;
-          poolRuntime.draggingPower = true;
-          powerBarEl.setPointerCapture(e.pointerId);
-          updatePowerFromClientY(e.clientY);
-        });
-
-        powerBarEl.addEventListener('pointermove', (e) => {
-          if (!poolRuntime.draggingPower) return;
-          updatePowerFromClientY(e.clientY);
-          broadcastZeroLagEvent('pool_aim_sync', {
-            cueAngle: poolRuntime.cueAngle,
-            shotPower: poolRuntime.shotPower,
-            wheelDrumOffset: poolRuntime.wheelDrumOffset
-          });
-        });
-
-        const releasePowerAndShoot = () => {
-          if (!poolRuntime.draggingPower) return;
-          poolRuntime.draggingPower = false;
-          const finalPower = poolRuntime.shotPower;
-          if (finalPower > 0) {
-            executeCueShot(finalPower);
-          } else {
-            syncPowerBarUI();
-          }
-        };
-
-        powerBarEl.addEventListener('pointerup', releasePowerAndShoot);
-        powerBarEl.addEventListener('pointercancel', releasePowerAndShoot);
-      }
-
-      // تحريك بطيء للزاوية عند السحب على الطاولة
-      if (canvasEl) {
-        canvasEl.addEventListener('pointerdown', (e) => {
-          if (poolRuntime.isAnimating || poolRuntime.gameOver || poolRuntime.turn !== 'human') return;
-          poolRuntime.draggingTable = true;
-          poolRuntime.tableLastPointer = { x: e.clientX, y: e.clientY };
-          canvasEl.setPointerCapture(e.pointerId);
-        });
-
-        canvasEl.addEventListener('pointermove', (e) => {
-          if (!poolRuntime.draggingTable || !poolRuntime.tableLastPointer) return;
-          const dx = e.clientX - poolRuntime.tableLastPointer.x;
-          const dy = e.clientY - poolRuntime.tableLastPointer.y;
-          poolRuntime.tableLastPointer = { x: e.clientX, y: e.clientY };
-          poolRuntime.cueAngle += (dx + dy) * SLOW_TABLE_DRAG_SENSITIVITY;
-          poolRuntime.wheelDrumOffset += dy * 0.35;
-          syncWheelReadoutUI();
-          drawPoolScene();
-          broadcastZeroLagEvent('pool_aim_sync', {
-            cueAngle: poolRuntime.cueAngle,
-            shotPower: poolRuntime.shotPower,
-            wheelDrumOffset: poolRuntime.wheelDrumOffset
-          });
-        });
-
-        const endTableDrag = () => {
-          poolRuntime.draggingTable = false;
-          poolRuntime.tableLastPointer = null;
-        };
-        canvasEl.addEventListener('pointerup', endTableDrag);
-        canvasEl.addEventListener('pointercancel', endTableDrag);
-      }
-
-      if (manualOppBtn) {
-        manualOppBtn.addEventListener('click', () => {
-          if (poolRuntime.turn === 'opponent') {
-            runOpponentTurn();
-          } else {
-            showToast('ليس دور المنافس حاليًا.');
-          }
+      if (aiBtn) {
+        aiBtn.addEventListener('click', () => {
+          if (poolRuntime.turn !== 'opponent') poolRuntime.turn = 'opponent';
+          updatePoolTurnUI();
+          triggerAiOpponentShot();
         });
       }
 
       if (restartBtn) {
         restartBtn.addEventListener('click', () => {
-          resetPoolBallsAndState();
-          setPoolRuleAlert('تمت إعادة ضبط الطاولة — ضربة البداية من الجهة اليمنى.', 'info');
+          resetPoolBallsAndState(false);
+          setPoolRuleAlert('تمت إعادة ضبط الطاولة لمباراة جديدة.', 'info');
         });
       }
 
-      window.addEventListener('resize', () => {
-        if (poolRuntime.inTable) resizeAndDrawPool();
+      const updatePowerFromClientY = (clientY) => {
+        if (!powerBar) return;
+        const rect = powerBar.getBoundingClientRect();
+        const ratio = (clientY - rect.top) / Math.max(1, rect.height);
+        poolRuntime.shotPower = Math.max(0, Math.min(100, ratio * 100));
+        updatePowerBarUI();
+        drawPoolTable();
+        broadcastZeroLagEvent('pool_aim_sync', {
+          cueAngle: poolRuntime.cueAngle,
+          shotPower: poolRuntime.shotPower
+        });
+      };
+
+      const finishPowerDragAndShoot = () => {
+        if (!poolRuntime.draggingPower) return;
+        poolRuntime.draggingPower = false;
+        const finalPower = poolRuntime.shotPower;
+        if (finalPower > 2 && !poolRuntime.isAnimating && !poolRuntime.gameOver) {
+          launchCueBallWithPower(finalPower, false);
+        } else {
+          poolRuntime.shotPower = 0;
+          updatePowerBarUI();
+          drawPoolTable();
+        }
+      };
+
+      if (powerBar) {
+        powerBar.addEventListener('mousedown', (e) => {
+          e.preventDefault();
+          poolRuntime.draggingPower = true;
+          updatePowerFromClientY(e.clientY);
+        });
+
+        powerBar.addEventListener('touchstart', (e) => {
+          if (e.touches.length > 0) {
+            poolRuntime.draggingPower = true;
+            updatePowerFromClientY(e.touches[0].clientY);
+          }
+        }, { passive: true });
+      }
+
+      const stepAngleFromDeltaY = (deltaY) => {
+        poolRuntime.cueAngle += deltaY * 0.0042;
+        updateAngleReadoutUI();
+        drawPoolTable();
+        broadcastZeroLagEvent('pool_aim_sync', {
+          cueAngle: poolRuntime.cueAngle,
+          shotPower: poolRuntime.shotPower
+        });
+      };
+
+      if (angleWheel) {
+        angleWheel.addEventListener('mousedown', (e) => {
+          e.preventDefault();
+          poolRuntime.draggingWheel = true;
+          poolRuntime.wheelLastY = e.clientY;
+        });
+
+        angleWheel.addEventListener('touchstart', (e) => {
+          if (e.touches.length > 0) {
+            poolRuntime.draggingWheel = true;
+            poolRuntime.wheelLastY = e.touches[0].clientY;
+          }
+        }, { passive: true });
+      }
+
+      if (canvas) {
+        canvas.addEventListener('mousedown', (e) => {
+          if (poolRuntime.isAnimating || poolRuntime.gameOver || poolRuntime.turn !== 'human') return;
+          poolRuntime.draggingTable = true;
+          poolRuntime.tableLastPointer = { x: e.clientX, y: e.clientY };
+        });
+
+        canvas.addEventListener('touchstart', (e) => {
+          if (poolRuntime.isAnimating || poolRuntime.gameOver || poolRuntime.turn !== 'human') return;
+          if (e.touches.length > 0) {
+            poolRuntime.draggingTable = true;
+            poolRuntime.tableLastPointer = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+          }
+        }, { passive: true });
+      }
+
+      window.addEventListener('mousemove', (e) => {
+        if (poolRuntime.draggingPower) {
+          updatePowerFromClientY(e.clientY);
+        } else if (poolRuntime.draggingWheel && poolRuntime.wheelLastY !== null) {
+          const dy = e.clientY - poolRuntime.wheelLastY;
+          poolRuntime.wheelLastY = e.clientY;
+          stepAngleFromDeltaY(dy);
+        } else if (poolRuntime.draggingTable && poolRuntime.tableLastPointer) {
+          const dx = e.clientX - poolRuntime.tableLastPointer.x;
+          const dy = e.clientY - poolRuntime.tableLastPointer.y;
+          poolRuntime.tableLastPointer = { x: e.clientX, y: e.clientY };
+          poolRuntime.cueAngle += (dx + dy) * 0.005;
+          updateAngleReadoutUI();
+          drawPoolTable();
+          broadcastZeroLagEvent('pool_aim_sync', {
+            cueAngle: poolRuntime.cueAngle,
+            shotPower: poolRuntime.shotPower
+          });
+        }
       });
+
+      window.addEventListener('touchmove', (e) => {
+        if (e.touches.length === 0) return;
+        const touch = e.touches[0];
+        if (poolRuntime.draggingPower) {
+          updatePowerFromClientY(touch.clientY);
+        } else if (poolRuntime.draggingWheel && poolRuntime.wheelLastY !== null) {
+          const dy = touch.clientY - poolRuntime.wheelLastY;
+          poolRuntime.wheelLastY = touch.clientY;
+          stepAngleFromDeltaY(dy);
+        } else if (poolRuntime.draggingTable && poolRuntime.tableLastPointer) {
+          const dx = touch.clientX - poolRuntime.tableLastPointer.x;
+          const dy = touch.clientY - poolRuntime.tableLastPointer.y;
+          poolRuntime.tableLastPointer = { x: touch.clientX, y: touch.clientY };
+          poolRuntime.cueAngle += (dx + dy) * 0.005;
+          updateAngleReadoutUI();
+          drawPoolTable();
+          broadcastZeroLagEvent('pool_aim_sync', {
+            cueAngle: poolRuntime.cueAngle,
+            shotPower: poolRuntime.shotPower
+          });
+        }
+      }, { passive: true });
+
+      window.addEventListener('mouseup', () => {
+        finishPowerDragAndShoot();
+        poolRuntime.draggingWheel = false;
+        poolRuntime.wheelLastY = null;
+        poolRuntime.draggingTable = false;
+        poolRuntime.tableLastPointer = null;
+      });
+
+      window.addEventListener('touchend', () => {
+        finishPowerDragAndShoot();
+        poolRuntime.draggingWheel = false;
+        poolRuntime.wheelLastY = null;
+        poolRuntime.draggingTable = false;
+        poolRuntime.tableLastPointer = null;
+      });
+
+      window.addEventListener('resize', () => {
+        if (poolRuntime.inTable) {
+          resizeAndDrawPool();
+        }
+      });
+
+      poolRuntime.balls = createInitialRackBalls();
+      updatePowerBarUI();
+      updateAngleReadoutUI();
     }
 
     // =========================================================
