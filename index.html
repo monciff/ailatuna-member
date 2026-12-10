@@ -599,7 +599,77 @@
             type="text"
             placeholder="https://your-project-default-rtdb.firebaseio.com"
             class="w-full rounded-2xl bg-slate-950 border border-white/15 px-4 py-2.5 text-xs sm:text-sm font-bold text-white focus:outline-none focus:border-sky-400"
-      // إذا تم وضع رابط Firebase، نبث الحدث إلى مسار الغرفة المشتركة في قاعدة البيانات الفورية
+          />
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-300 mb-1">اسم غرفة اللعب المشتركة</label>
+          <input
+            id="firebaseRoomIdInput"
+            type="text"
+            placeholder="monci-pool-room-1"
+            class="w-full rounded-2xl bg-slate-950 border border-white/15 px-4 py-2.5 text-xs sm:text-sm font-bold text-white focus:outline-none focus:border-sky-400"
+          />
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-2">
+        <button type="button" onclick="disconnectFirebaseLink()" class="px-4 py-2.5 rounded-2xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 text-xs font-extrabold">
+          فصل الرابط
+        </button>
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="closeFirebaseOnlineModal()" class="px-4 py-2.5 rounded-2xl bg-white/10 hover:bg-white/15 text-xs font-extrabold text-slate-200">
+            إلغاء
+          </button>
+          <button type="button" onclick="saveAndConnectFirebase()" class="px-5 py-2.5 rounded-2xl bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-black">
+            حفظ وتشغيل أونلاين
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const SECRET_FAMILY_CODE = '0670065406';
+
+    const FAMILY_MEMBERS = [];
+
+    const appState = {
+      unlocked: false,
+      currentMember: '',
+      currentAvatar: '🧑',
+      currentAvatarUrl: '',
+      currentBio: 'متصل في Monciiiiiiiiiiiiiif',
+      firebaseUrl: '',
+      firebaseRoom: 'monci-pool-room-1',
+      firebaseConnected: false,
+      voiceEnabled: false,
+      activeSection: 'chats',
+      activeChatChannel: 'general',
+      messagesByChannel: {
+        general: []
+      }
+    };
+
+    const realtimeSyncChannel = (typeof BroadcastChannel !== 'undefined')
+      ? new BroadcastChannel('monci_zero_lag_pool_sync_v1')
+      : null;
+
+    function broadcastZeroLagEvent(type, payload = {}) {
+      const envelope = {
+        type,
+        sender: appState.currentMember || 'عضو',
+        room: appState.firebaseRoom || 'monci-pool-room-1',
+        ts: Date.now(),
+        payload
+      };
+
+      if (realtimeSyncChannel) {
+        try {
+          realtimeSyncChannel.postMessage(envelope);
+        } catch (_) {}
+      }
+
       if (appState.firebaseUrl) {
         pushEventToFirebaseDatabase(envelope);
       }
@@ -784,35 +854,6 @@
 
       syncSharedMembersAndLive();
       firebasePollTimer = setInterval(syncSharedMembersAndLive, 120);
-    }
-      } catch (_) {}
-    }
-
-    // استماع فوري لتحديثات Firebase Realtime Database عند وجود رابط
-    let firebasePollTimer = null;
-    let lastRemoteTs = 0;
-
-    function startFirebaseRealtimePolling() {
-      stopFirebaseRealtimePolling();
-      const cleanBase = (appState.firebaseUrl || '').trim().replace(/\/+$/, '');
-      if (!cleanBase) return;
-      const sharedKey = getSharedFirebaseChannelKey(cleanBase);
-      const rtdbUrl = cleanBase.includes('firebaseio.com') || cleanBase.includes('firebasedatabase.app')
-        ? `${cleanBase}/monci_shared/${sharedKey}/${encodeURIComponent(appState.firebaseRoom || 'monci-pool-room-1')}/live.json`
-        : null;
-      if (!rtdbUrl) return;
-
-      firebasePollTimer = setInterval(async () => {
-        try {
-          const res = await fetch(rtdbUrl, { cache: 'no-store' });
-          if (!res.ok) return;
-          const data = await res.json();
-          if (data && data.sender && data.sender !== appState.currentMember && data.ts && data.ts !== lastRemoteTs) {
-            lastRemoteTs = data.ts;
-            handleIncomingRealtimeEnvelope(data);
-          }
-        } catch (_) {}
-      }, 120);
     }
 
     function stopFirebaseRealtimePolling() {
