@@ -178,6 +178,9 @@
           <button type="button" data-nav="members" class="main-nav-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-extrabold border transition">
             👥 العائلة
           </button>
+          <button type="button" onclick="logoutQuickSession()" title="تبديل الاسم أو تسجيل الخروج" class="px-2.5 py-2 rounded-xl bg-white/5 hover:bg-rose-500/20 text-slate-300 hover:text-rose-200 border border-white/10 text-xs font-extrabold transition">
+            خروج
+          </button>
         </nav>
       </div>
     </header>
@@ -226,6 +229,20 @@
             </form>
           </div>
 
+        </div>
+      </section>
+
+      <!-- قسم الأعضاء الحقيقيين -->
+      <section id="section-members" class="app-section hidden space-y-4">
+        <div class="rounded-3xl bg-slate-900/90 border border-white/10 p-5 sm:p-6 space-y-4 shadow-xl">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <h2 class="text-lg sm:text-xl font-black text-white">👥 الأعضاء الحقيقيون</h2>
+              <p class="text-xs text-slate-400 mt-0.5">يظهر هنا فقط الأشخاص الحقيقيون الذين دخلوا إلى Monciiiiiiiiiiiiiif</p>
+            </div>
+            <span class="px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-300 text-xs font-extrabold">مباشر</span>
+          </div>
+          <div id="familyMembersGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
         </div>
       </section>
 
@@ -582,91 +599,80 @@
             type="text"
             placeholder="https://your-project-default-rtdb.firebaseio.com"
             class="w-full rounded-2xl bg-slate-950 border border-white/15 px-4 py-2.5 text-xs sm:text-sm font-bold text-white focus:outline-none focus:border-sky-400"
-          />
-        </div>
-
-        <div>
-          <label class="block text-xs font-bold text-slate-300 mb-1">اسم غرفة اللعب المشتركة (Room ID)</label>
-          <input
-            id="firebaseRoomIdInput"
-            type="text"
-            placeholder="monci-pool-room-1"
-            class="w-full rounded-2xl bg-slate-950 border border-white/15 px-4 py-2.5 text-xs sm:text-sm font-bold text-white focus:outline-none focus:border-sky-400"
-          />
-        </div>
-
-        <div class="rounded-2xl bg-slate-950/80 border border-white/10 p-3 text-[11px] text-slate-300 space-y-1">
-          <div class="font-extrabold text-emerald-300">• مزامنة فورية بدون لاق:</div>
-          <div>يتم بث حركة الزاوية والقوة والضربات والكرات والرسائل والصوت لحظيًا عبر قناة البث المباشر ورابط Firebase عند اتصاله.</div>
-        </div>
-      </div>
-
-      <div class="flex flex-wrap items-center justify-between gap-2 pt-2">
-        <button type="button" onclick="disconnectFirebaseLink()" class="px-3.5 py-2.5 rounded-2xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 text-xs font-extrabold text-rose-300">
-          فصل الرابط
-        </button>
-        <div class="flex items-center gap-2">
-          <button type="button" onclick="closeFirebaseOnlineModal()" class="px-4 py-2.5 rounded-2xl bg-white/10 hover:bg-white/15 text-xs font-extrabold text-slate-200">إغلاق</button>
-          <button type="button" onclick="saveAndConnectFirebase()" class="px-5 py-2.5 rounded-2xl bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-black">حفظ وتفعيل الأونلاين</button>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <script>
-    // الرمز السري الدائم
-    const SECRET_FAMILY_CODE = '0670065406';
-
-    // قائمة الأفراد الحقيقيين تبدأ فارغة تمامًا حتى يدخل أفراد حقيقيون
-    const FAMILY_MEMBERS = [];
-
-    const appState = {
-      unlocked: false,
-      currentMember: '',
-      currentAvatar: '🧑',
-      currentAvatarUrl: '',
-      currentBio: 'متصل في Monciiiiiiiiiiiiiif',
-      activeSection: 'chats',
-      activeChatChannel: 'general',
-      firebaseUrl: '',
-      firebaseRoom: 'monci-pool-room-1',
-      firebaseConnected: false,
-      voiceEnabled: false,
-      messagesByChannel: {
-        general: []
-      }
-    };
-
-    // قناة مزامنة فورية بدون لاق بين التبويبات / الجلسات المحلية + تزامن رابط Firebase
-    const realtimeSyncChannel = typeof BroadcastChannel !== 'undefined'
-      ? new BroadcastChannel('monciiiiiiiiiiiiiif_zero_lag_sync')
-      : null;
-
-    function broadcastZeroLagEvent(eventType, payload = {}) {
-      const envelope = {
-        type: eventType,
-        sender: appState.currentMember || 'مجهول',
-        room: appState.firebaseRoom || 'monci-pool-room-1',
-        ts: performance.now(),
-        payload
-      };
-
-      if (realtimeSyncChannel) {
-        try { realtimeSyncChannel.postMessage(envelope); } catch (_) {}
-      }
-
-      // إذا تم وضع رابط Firebase، نبث الحدث إلى مسار الغرفة في قاعدة البيانات الفورية
+      // إذا تم وضع رابط Firebase، نبث الحدث إلى مسار الغرفة المشتركة في قاعدة البيانات الفورية
       if (appState.firebaseUrl) {
         pushEventToFirebaseDatabase(envelope);
       }
+    }
+
+    function getSharedFirebaseChannelKey(rawUrl) {
+      const cleaned = (rawUrl || '').trim().replace(/\/+$/, '').toLowerCase();
+      if (!cleaned) return '';
+      let hash = 2166136261;
+      for (let i = 0; i < cleaned.length; i++) {
+        hash ^= cleaned.charCodeAt(i);
+        hash = Math.imul(hash, 16777619);
+      }
+      return 'fb_shared_' + (hash >>> 0).toString(36);
+    }
+
+    function persistSessionAndFirebaseLink() {
+      try {
+        window.name = JSON.stringify({
+          monci_auth_v1: {
+            unlocked: appState.unlocked,
+            currentMember: appState.currentMember,
+            currentAvatar: appState.currentAvatar,
+            currentAvatarUrl: appState.currentAvatarUrl,
+            currentBio: appState.currentBio,
+            firebaseUrl: appState.firebaseUrl,
+            firebaseRoom: appState.firebaseRoom,
+            firebaseConnected: appState.firebaseConnected
+          }
+        });
+      } catch (_) {}
+    }
+
+    function restoreSessionAndFirebaseLink() {
+      try {
+        if (!window.name) return false;
+        const parsed = JSON.parse(window.name);
+        const saved = parsed?.monci_auth_v1;
+        if (!saved) return false;
+
+        if (typeof saved.firebaseUrl === 'string') appState.firebaseUrl = saved.firebaseUrl;
+        if (typeof saved.firebaseRoom === 'string' && saved.firebaseRoom) appState.firebaseRoom = saved.firebaseRoom;
+        if (typeof saved.firebaseConnected === 'boolean') appState.firebaseConnected = saved.firebaseConnected;
+        if (typeof saved.currentAvatar === 'string' && saved.currentAvatar) appState.currentAvatar = saved.currentAvatar;
+        if (typeof saved.currentAvatarUrl === 'string') appState.currentAvatarUrl = saved.currentAvatarUrl;
+        if (typeof saved.currentBio === 'string' && saved.currentBio) appState.currentBio = saved.currentBio;
+
+        if (saved.unlocked && saved.currentMember) {
+          appState.unlocked = true;
+          appState.currentMember = registerRealMember(saved.currentMember);
+          return true;
+        }
+      } catch (_) {}
+      return false;
+    }
+
+    function logoutQuickSession() {
+      appState.unlocked = false;
+      appState.currentMember = '';
+      persistSessionAndFirebaseLink();
+      document.getElementById('mainAppShell')?.classList.add('hidden');
+      document.getElementById('familyGateScreen')?.classList.remove('hidden');
+      const secretInp = document.getElementById('gateSecretInput');
+      if (secretInp) secretInp.value = '';
     }
 
     async function pushEventToFirebaseDatabase(envelope) {
       try {
         const cleanBase = appState.firebaseUrl.trim().replace(/\/+$/, '');
         if (!cleanBase) return;
+        const sharedKey = getSharedFirebaseChannelKey(cleanBase);
         const rtdbUrl = cleanBase.includes('firebaseio.com') || cleanBase.includes('firebasedatabase.app')
-          ? `${cleanBase}/rooms/${encodeURIComponent(envelope.room)}/live.json`
+          ? `${cleanBase}/monci_shared/${sharedKey}/${encodeURIComponent(envelope.room)}/live.json`
           : null;
         if (rtdbUrl) {
           fetch(rtdbUrl, {
@@ -687,8 +693,9 @@
       stopFirebaseRealtimePolling();
       const cleanBase = (appState.firebaseUrl || '').trim().replace(/\/+$/, '');
       if (!cleanBase) return;
+      const sharedKey = getSharedFirebaseChannelKey(cleanBase);
       const rtdbUrl = cleanBase.includes('firebaseio.com') || cleanBase.includes('firebasedatabase.app')
-        ? `${cleanBase}/rooms/${encodeURIComponent(appState.firebaseRoom || 'monci-pool-room-1')}/live.json`
+        ? `${cleanBase}/monci_shared/${sharedKey}/${encodeURIComponent(appState.firebaseRoom || 'monci-pool-room-1')}/live.json`
         : null;
       if (!rtdbUrl) return;
 
@@ -715,6 +722,16 @@
     function handleIncomingRealtimeEnvelope(msg) {
       if (!msg || !msg.type) return;
       if (msg.sender === appState.currentMember) return;
+
+      if (msg.sender) {
+        const exists = FAMILY_MEMBERS.some(m => m.name === msg.sender);
+        if (!exists) {
+          registerRealMember(msg.sender);
+          renderChatChannels();
+          renderFamilyMembersGrid();
+          render1v1And2v2Lists();
+        }
+      }
 
       if (msg.type === 'pool_aim_sync') {
         if (typeof msg.payload.cueAngle === 'number') poolRuntime.cueAngle = msg.payload.cueAngle;
@@ -808,7 +825,15 @@
       const imgUrl = (urlInput?.value || '').trim();
       if (!previewEl) return;
       if (imgUrl) {
-        previewEl.innerHTML = `<img src="${escapeHTML(imgUrl)}" alt="avatar" class="w-full h-full object-cover" onerror="this.parentElement.textContent='${escapeHTML(appState.currentAvatar)}'" />`;
+        const fallbackEmoji = appState.currentAvatar || '🧑';
+        previewEl.innerHTML = `<img src="${escapeHTML(imgUrl)}" alt="avatar" class="w-full h-full object-cover" />`;
+        const imgEl = previewEl.querySelector('img');
+        if (imgEl) {
+          imgEl.addEventListener('error', () => {
+            if (previewEl && !previewEl.querySelector('img')) return;
+            previewEl.textContent = fallbackEmoji;
+          }, { once: true });
+        }
       } else {
         previewEl.textContent = appState.currentAvatar || '🧑';
       }
@@ -839,6 +864,7 @@
       updateHeaderAvatarUI();
       syncAllUI();
       closeProfileEditorModal();
+      persistSessionAndFirebaseLink();
       showToast('تم حفظ تعديلات الملف الشخصي');
     }
 
@@ -846,7 +872,15 @@
       const avatarDisp = document.getElementById('headerAvatarDisplay');
       if (!avatarDisp) return;
       if (appState.currentAvatarUrl) {
-        avatarDisp.innerHTML = `<img src="${escapeHTML(appState.currentAvatarUrl)}" alt="profile" class="w-full h-full object-cover rounded-2xl" onerror="this.parentElement.textContent='${escapeHTML(appState.currentAvatar)}'" />`;
+        const fallbackEmoji = appState.currentAvatar || '🧑';
+        avatarDisp.innerHTML = `<img src="${escapeHTML(appState.currentAvatarUrl)}" alt="profile" class="w-full h-full object-cover rounded-2xl" />`;
+        const imgEl = avatarDisp.querySelector('img');
+        if (imgEl) {
+          imgEl.addEventListener('error', () => {
+            if (!avatarDisp) return;
+            avatarDisp.textContent = fallbackEmoji;
+          }, { once: true });
+        }
       } else {
         avatarDisp.textContent = appState.currentAvatar || '🧑';
       }
@@ -878,10 +912,12 @@
       appState.firebaseUrl = fbUrl;
       appState.firebaseRoom = roomId;
       appState.firebaseConnected = Boolean(fbUrl);
+      persistSessionAndFirebaseLink();
 
       if (appState.firebaseConnected) {
         startFirebaseRealtimePolling();
-        showToast(`تم تفعيل رابط Firebase في الغرفة: ${roomId}`);
+        broadcastZeroLagEvent('member_online', { name: appState.currentMember, room: roomId });
+        showToast(`تم حفظ رابط Firebase المشترك (${roomId}) — لن تحتاج لإدخاله مرة أخرى`);
       } else {
         stopFirebaseRealtimePolling();
         showToast('تم حفظ الغرفة مع التزامن المباشر بدون لاق');
@@ -895,6 +931,7 @@
       appState.firebaseUrl = '';
       appState.firebaseConnected = false;
       stopFirebaseRealtimePolling();
+      persistSessionAndFirebaseLink();
       const urlInp = document.getElementById('firebaseDatabaseUrlInput');
       if (urlInp) urlInp.value = '';
       updateOnlineSyncBadge();
@@ -1032,6 +1069,16 @@
       const input = document.getElementById('gateSecretInput');
       const errMsg = document.getElementById('gateErrorMsg');
 
+      if (restoreSessionAndFirebaseLink()) {
+        document.getElementById('familyGateScreen')?.classList.add('hidden');
+        document.getElementById('mainAppShell')?.classList.remove('hidden');
+        if (appState.firebaseConnected && appState.firebaseUrl) {
+          startFirebaseRealtimePolling();
+        }
+        syncAllUI();
+        if (poolRuntime.inTable) resizeAndDrawPool();
+      }
+
       if (form) {
         form.addEventListener('submit', (e) => {
           e.preventDefault();
@@ -1041,9 +1088,14 @@
           if (code === SECRET_FAMILY_CODE) {
             appState.unlocked = true;
             appState.currentMember = registerRealMember(realName);
+            persistSessionAndFirebaseLink();
             if (errMsg) errMsg.classList.add('hidden');
             document.getElementById('familyGateScreen')?.classList.add('hidden');
             document.getElementById('mainAppShell')?.classList.remove('hidden');
+            if (appState.firebaseConnected && appState.firebaseUrl) {
+              startFirebaseRealtimePolling();
+            }
+            broadcastZeroLagEvent('member_online', { name: appState.currentMember });
             syncAllUI();
             showToast(`أهلًا بك يا ${appState.currentMember} في Monciiiiiiiiiiiiiif`);
             if (poolRuntime.inTable) resizeAndDrawPool();
@@ -1555,28 +1607,30 @@
 
       let idx = 0;
       for (let col = 0; col < 5; col++) {
-          for (let row = 0; row < countInCol; row++) {
-            const num = rackOrder[idx++];
-            const type = num === 8 ? 'eight' : (num < 8 ? 'solid' : 'stripe');
-            const initialSpin = ((num * 37) % 100) * 0.04;
-            balls.push({
-              id: num,
-              number: num,
-              type,
-              color: ballPalette[num] || '#38bdf8',
-              x: startX - col * dx,
-              y: colYStart + row * dy,
-              vx: 0,
-              vy: 0,
-              rotX: initialSpin,
-              rotY: initialSpin * 0.7,
-              rotZ: ((num * 53) % 360) * (Math.PI / 180),
-              pocketed: false
-            });
-          }
+        const countInCol = col + 1;
+        const colYStart = centerY - ((countInCol - 1) * dy) / 2;
+        for (let row = 0; row < countInCol; row++) {
+          const num = rackOrder[idx++];
+          const type = num === 8 ? 'eight' : (num < 8 ? 'solid' : 'stripe');
+          const initialSpin = ((num * 37) % 100) * 0.04;
+          balls.push({
+            id: num,
+            number: num,
+            type,
+            color: ballPalette[num] || '#38bdf8',
+            x: startX - col * dx,
+            y: colYStart + row * dy,
+            vx: 0,
+            vy: 0,
+            rotX: initialSpin,
+            rotY: initialSpin * 0.7,
+            rotZ: ((num * 53) % 360) * (Math.PI / 180),
+            pocketed: false
+          });
         }
-        return balls;
       }
+      return balls;
+    }
 
     function resetPoolBallsAndState(fromRemote = false) {
       if (poolRuntime.animFrameId) {
