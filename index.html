@@ -681,7 +681,110 @@
             body: JSON.stringify(envelope),
             keepalive: true
           }).catch(() => {});
+
+          // تسجيل الحضور في قائمة الأعضاء المشتركة لنفس رابط Firebase
+          if (envelope.sender) {
+            const memberRec = FAMILY_MEMBERS.find(m => m.name === envelope.sender);
+            const presenceUrl = `${cleanBase}/monci_shared/${sharedKey}/members/${encodeURIComponent(envelope.sender)}.json`;
+            fetch(presenceUrl, {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                name: envelope.sender,
+                avatar: memberRec?.avatar || appState.currentAvatar || '🧑',
+                avatarUrl: memberRec?.avatarUrl || '',
+                role: memberRec?.role || 'عضو حقيقي',
+                status: 'متصل عبر Firebase',
+                room: envelope.room,
+                lastSeen: Date.now()
+              }),
+              keepalive: true
+            }).catch(() => {});
+          }
         }
+      } catch (_) {}
+    }
+
+    // استماع فوري لتحديثات Firebase Realtime Database عند وجود رابط
+    let firebasePollTimer = null;
+    let lastRemoteTs = 0;
+
+    function startFirebaseRealtimePolling() {
+      stopFirebaseRealtimePolling();
+      const cleanBase = (appState.firebaseUrl || '').trim().replace(/\/+$/, '');
+      if (!cleanBase) return;
+      const sharedKey = getSharedFirebaseChannelKey(cleanBase);
+      const isRtdb = cleanBase.includes('firebaseio.com') || cleanBase.includes('firebasedatabase.app');
+      const rtdbUrl = isRtdb
+        ? `${cleanBase}/monci_shared/${sharedKey}/${encodeURIComponent(appState.firebaseRoom || 'monci-pool-room-1')}/live.json`
+        : null;
+      const membersUrl = isRtdb
+        ? `${cleanBase}/monci_shared/${sharedKey}/members.json`
+        : null;
+
+      // بث وجود المستخدم الحالي فورًا عند الاتصال بنفس الرابط
+      if (appState.currentMember) {
+        pushEventToFirebaseDatabase({
+          type: 'member_online',
+          sender: appState.currentMember,
+          room: appState.firebaseRoom || 'monci-pool-room-1',
+          ts: Date.now(),
+          payload: { name: appState.currentMember }
+        });
+      }
+
+      const syncSharedMembersAndLive = async () => {
+        if (membersUrl) {
+          try {
+            const mRes = await fetch(membersUrl, { cache: 'no-store' });
+            if (mRes.ok) {
+              const membersObj = await mRes.json();
+              if (membersObj && typeof membersObj === 'object') {
+                let addedOrUpdated = false;
+                Object.values(membersObj).forEach(entry => {
+                  if (!entry || !entry.name || entry.name === appState.currentMember) return;
+                  const existing = FAMILY_MEMBERS.find(m => m.name === entry.name);
+                  if (!existing) {
+                    const registeredName = registerRealMember(entry.name);
+                    const rec = FAMILY_MEMBERS.find(m => m.name === registeredName);
+                    if (rec) {
+                      rec.avatar = entry.avatar || '🧑';
+                      rec.avatarUrl = entry.avatarUrl || '';
+                      rec.role = entry.role || 'عضو حقيقي';
+                      rec.status = 'متصل عبر Firebase';
+                    }
+                    addedOrUpdated = true;
+                  } else if (existing.status !== 'متصل عبر Firebase') {
+                    existing.status = 'متصل عبر Firebase';
+                    addedOrUpdated = true;
+                  }
+                });
+                if (addedOrUpdated) {
+                  renderChatChannels();
+                  renderFamilyMembersGrid();
+                  render1v1And2v2Lists();
+                }
+              }
+            }
+          } catch (_) {}
+        }
+
+        if (rtdbUrl) {
+          try {
+            const res = await fetch(rtdbUrl, { cache: 'no-store' });
+            if (!res.ok) return;
+            const data = await res.json();
+            if (data && data.sender && data.sender !== appState.currentMember && data.ts && data.ts !== lastRemoteTs) {
+              lastRemoteTs = data.ts;
+              handleIncomingRealtimeEnvelope(data);
+            }
+          } catch (_) {}
+        }
+      };
+
+      syncSharedMembersAndLive();
+      firebasePollTimer = setInterval(syncSharedMembersAndLive, 120);
+    }
       } catch (_) {}
     }
 
@@ -1257,13 +1360,24 @@
               </div>
             </div>
             ${!isMe ? `
-              <button type="button" onclick="openDirectChatWith('${m.id}')" class="px-3 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/30 text-xs font-extrabold">
-                مراسلة
-              </button>
+              <div class="flex items-center gap-1.5">
+                <button type="button" onclick="inviteMemberToPoolDirect('${m.id}')" class="px-3 py-1.5 rounded-xl bg-amber-400/20 hover:bg-amber-400/30 text-amber-200 border border-amber-400/40 text-xs font-extrabold">
+                  دعوة للعب
+                </button>
+                <button type="button" onclick="openDirectChatWith('${m.id}')" class="px-3 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/30 text-xs font-extrabold">
+                  مراسلة
+                </button>
+              </div>
             ` : ''}
           </div>
         `;
       }).join('');
+    }
+
+    function inviteMemberToPoolDirect(memberId) {
+      openGameById('pool');
+      selectPoolModeTab('1v1');
+      sendSolo1v1Invite(memberId);
     }
 
     function openDirectChatWith(memberId) {
